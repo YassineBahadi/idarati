@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
-import '../widgets/feature_card.dart';
+import '../widgets/idarati_logo.dart';
 import 'signup_step1_screen.dart';
 import 'login_screen.dart';
 
@@ -20,30 +20,13 @@ class HomeScreen extends StatelessWidget {
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const _HomeTopBar(),
-                  const SizedBox(height: 26),
-                  _buildHeaderCard(context),
-                  const SizedBox(height: 28),
-                  const FeatureCard(
-                    icon: Icons.description,
-                    title: 'Démarches simplifiées',
-                    subtitle: 'CIN, passeport, permis...',
-                  ),
-                  const SizedBox(height: 16),
-                  const FeatureCard(
-                    icon: Icons.mic,
-                    title: 'Assistant vocal en darija',
-                    subtitle: 'Parlez, on comprend',
-                  ),
-                  const SizedBox(height: 16),
-                  const FeatureCard(
-                    icon: Icons.location_on,
-                    title: 'Géolocalisation',
-                    subtitle: 'Agences les plus proches',
-                  ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 20),
+                  _buildLogoSection(),
+                  const SizedBox(height: 30),
+                  _buildServicesSection(),
+                  const SizedBox(height: 24),
                   _buildActionPanel(context),
                   const SizedBox(height: 24),
                 ],
@@ -55,49 +38,117 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildHeaderCard(BuildContext context) {
+  Widget _buildLogoSection() {
+    return Column(
+      children: [
+        const IdaratiLogo(height: 100),
+        const SizedBox(height: 16),
+        const Text(
+          'IDARATI',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 32,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.5,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'مساعدك الإداري الذكي',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white70,
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Votre assistant administratif intelligent',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Color(0xFFB5D5BF), fontSize: 14, height: 1.5),
+        ),
+      ],
+    );
+  }
+
+  // ---------------- SERVICES ----------------
+  Widget _buildServicesSection() {
+    return Column(
+      children: [
+        _buildServiceItem(
+          icon: Icons.description,
+          title: 'Démarches simplifiées',
+          subtitle: 'CIN, passeport, permis...',
+        ),
+        const SizedBox(height: 16),
+        _buildServiceItem(
+          icon: Icons.mic,
+          title: 'Assistant vocal en darija',
+          subtitle: 'Parlez, on comprend',
+        ),
+        const SizedBox(height: 16),
+        _buildServiceItem(
+          icon: Icons.location_on,
+          title: 'Géolocalisation',
+          subtitle: 'Agences les plus proches',
+        ),
+      ],
+    );
+  }
+
+  // ✅ MODIFIÉ ICI SEULEMENT
+  Widget _buildServiceItem({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color.fromARGB(240, 25, 79, 59),
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: AppColors.border),
+        color: Colors.white.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.15), width: 1),
       ),
-      child: Column(
+      child: Row(
         children: [
           Container(
-            width: 86,
-            height: 86,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
-              color: AppColors.highlight,
-              borderRadius: BorderRadius.circular(26),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color.fromARGB(64, 0, 0, 0),
-                  blurRadius: 14,
-                  offset: Offset(0, 6),
+              color: Colors.white.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(icon, color: Colors.white, size: 26),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.7),
+                    fontSize: 14,
+                  ),
                 ),
               ],
             ),
-            child: const Icon(Icons.home_work, color: Colors.white, size: 40),
           ),
-          const SizedBox(height: 18),
-          Text('IDARATI', style: Theme.of(context).textTheme.displayLarge),
-          const SizedBox(height: 10),
-          const Text(
-            'مساعدك الإداري الذكي',
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Votre assistant administratif intelligent',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+          Icon(
+            Icons.chevron_right,
+            color: Colors.white.withOpacity(0.7),
+            size: 24,
           ),
         ],
       ),
@@ -109,7 +160,14 @@ class HomeScreen extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
       ),
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -117,88 +175,106 @@ class HomeScreen extends StatelessWidget {
           const Text(
             'Commencer maintenant',
             style: TextStyle(
-              fontSize: 16,
+              fontSize: 18,
               fontWeight: FontWeight.w700,
               color: AppColors.scaffold,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
-            child: ElevatedButton.icon(
+            height: 52,
+            child: ElevatedButton(
               onPressed: () {
                 Navigator.pushNamed(context, SignupStep1Screen.routeName);
               },
-              icon: const Icon(Icons.person_add_alt_1_outlined),
-              label: const Text('Créer un compte'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.backgroundTop,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: const Text(
+                'Créer un compte',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
             ),
           ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
+            height: 52,
+            child: OutlinedButton(
               onPressed: () {
                 Navigator.pushNamed(context, LoginScreen.routeName);
               },
-              icon: const Icon(Icons.login),
-              label: const Text('Se connecter'),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: AppColors.highlight, width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: const Text(
+                'Se connecter',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.backgroundTop,
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 24),
           Row(
             children: const [
-              Expanded(child: Divider(color: Color(0xFFDBDBDB))),
+              Expanded(child: Divider(color: Color(0xFFE0E0E0))),
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
+                padding: EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
                   'ou continuer avec',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 13),
                 ),
               ),
-              Expanded(child: Divider(color: Color(0xFFDBDBDB))),
+              Expanded(child: Divider(color: Color(0xFFE0E0E0))),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
           Row(
             children: [
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () {},
-                  icon: const Icon(
-                    Icons.g_mobiledata,
-                    color: AppColors.scaffold,
-                  ),
+                  icon: const Icon(Icons.g_mobiledata, size: 24),
                   label: const Text('Google'),
                   style: OutlinedButton.styleFrom(
                     backgroundColor: Colors.white,
                     side: const BorderSide(
                       color: AppColors.highlight,
-                      width: 1.4,
+                      width: 1.5,
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () {},
-                  icon: const Icon(
-                    Icons.credit_card,
-                    color: AppColors.scaffold,
-                  ),
+                  icon: const Icon(Icons.credit_card, size: 24),
                   label: const Text('CIN'),
                   style: OutlinedButton.styleFrom(
                     backgroundColor: Colors.white,
                     side: const BorderSide(
                       color: AppColors.highlight,
-                      width: 1.4,
+                      width: 1.5,
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
               ),
@@ -206,49 +282,6 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _HomeTopBar extends StatelessWidget {
-  const _HomeTopBar();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            'IDARATI',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 28,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.2,
-            ),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: Colors.white24,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: const [
-              Icon(Icons.language, color: Colors.white, size: 18),
-              SizedBox(width: 8),
-              Text(
-                'FR',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

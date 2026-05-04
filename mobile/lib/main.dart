@@ -7,6 +7,8 @@ import 'screens/login_screen.dart';
 import 'screens/login_cin_screen.dart';
 import 'screens/login_verification_screen.dart';
 import 'screens/dashboard_screen.dart';
+import 'screens/main_app_screen.dart';
+import 'screens/service_detail_screen.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -32,6 +34,8 @@ class IdaratiApp extends StatelessWidget {
         LoginCinScreen.routeName: (_) => const LoginCinScreen(),
         LoginVerificationScreen.routeName: (_) =>
             const LoginVerificationScreen(),
+        MainAppScreen.routeName: (_) => const MainAppScreen(),
+        ServiceDetailScreen.routeName: (_) => const ServiceDetailScreen(),
         DashboardScreen.routeName: (_) => const DashboardScreen(),
       },
     );
