@@ -1,5 +1,5 @@
-from sqlalchemy import Column, Integer, String, Enum, ForeignKey  # ← AJOUTE ForeignKey
-from sqlalchemy.orm import relationship  # ← AJOUTE relationship
+from sqlalchemy import Column, Integer, String, Enum, Date, ForeignKey, Text
+from sqlalchemy.orm import relationship
 from app.database import Base
 import enum
 
@@ -10,24 +10,29 @@ class UserRole(enum.Enum):
 
 class User(Base):
     __tablename__ = "users"
-
+    
+    # ===== CHAMPS COMMUNS À TOUS =====
     id = Column(Integer, primary_key=True, index=True)
-    nom = Column(String)
-    prenom = Column(String)
-    email = Column(String, unique=True)
-    mot_de_passe = Column(String)
-    role = Column(Enum(UserRole))
+    nom = Column(String(100), nullable=False)
+    prenom = Column(String(100), nullable=False)
+    cin = Column(String(20), unique=True, nullable=False)      # Carte d'identité nationale
+    telephone = Column(String(20))
+    email = Column(String(150), unique=True, nullable=False)
+    mot_de_passe = Column(Text, nullable=False)                # Text pour les hash longs
+    role = Column(Enum(UserRole), nullable=False)
+    
+    # ===== CHAMPS SPÉCIFIQUES AUX CITOYENS =====
+    date_naissance = Column(Date, nullable=True)               # NULL pour les admins
+    niveau_alphabetisation = Column(String(50), nullable=True) # NULL pour les admins
+    mode_interface = Column(String(20), nullable=True)         # 'vocal' ou 'ecrit' (NULL pour admins)
+    
+    # ===== RELATION AVEC SERVICE (uniquement pour les admins métier) =====
     service_id = Column(Integer, ForeignKey("services.id", ondelete="SET NULL"), nullable=True)
     
-
+    # ===== RELATIONS =====
     service = relationship("Service", back_populates="admins")
-
     demandes = relationship("Demande", back_populates="citoyen", cascade="all, delete-orphan")
-
     rendez_vous = relationship("RendezVous", back_populates="citoyen", cascade="all, delete-orphan")
-
-    notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan", order_by="Notification.date_envoi.desc()")
-
+    notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan")
     coffre_fort = relationship("CoffreFort", back_populates="citoyen", uselist=False, cascade="all, delete-orphan")
-
     conversations_ia = relationship("SessionIA", back_populates="citoyen", cascade="all, delete-orphan")

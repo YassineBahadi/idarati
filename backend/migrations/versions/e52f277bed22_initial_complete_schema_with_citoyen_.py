@@ -1,8 +1,8 @@
-"""initial_complete_schema
+"""initial_complete_schema_with_citoyen_fields
 
-Revision ID: 069cd0e25f83
+Revision ID: e52f277bed22
 Revises: 
-Create Date: 2026-05-06 18:35:04.430980
+Create Date: 2026-05-09 09:00:52.173596
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '069cd0e25f83'
+revision: str = 'e52f277bed22'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -42,14 +42,20 @@ def upgrade() -> None:
     op.create_index(op.f('ix_demarches_id'), 'demarches', ['id'], unique=False)
     op.create_table('users',
     sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('nom', sa.String(), nullable=True),
-    sa.Column('prenom', sa.String(), nullable=True),
-    sa.Column('email', sa.String(), nullable=True),
-    sa.Column('mot_de_passe', sa.String(), nullable=True),
-    sa.Column('role', sa.Enum('CITOYEN', 'ADMIN_METIER', 'ADMIN_GLOBAL', name='userrole'), nullable=True),
+    sa.Column('nom', sa.String(length=100), nullable=False),
+    sa.Column('prenom', sa.String(length=100), nullable=False),
+    sa.Column('cin', sa.String(length=20), nullable=False),
+    sa.Column('telephone', sa.String(length=20), nullable=True),
+    sa.Column('email', sa.String(length=150), nullable=False),
+    sa.Column('mot_de_passe', sa.Text(), nullable=False),
+    sa.Column('role', sa.Enum('CITOYEN', 'ADMIN_METIER', 'ADMIN_GLOBAL', name='userrole'), nullable=False),
+    sa.Column('date_naissance', sa.Date(), nullable=True),
+    sa.Column('niveau_alphabetisation', sa.String(length=50), nullable=True),
+    sa.Column('mode_interface', sa.String(length=20), nullable=True),
     sa.Column('service_id', sa.Integer(), nullable=True),
     sa.ForeignKeyConstraint(['service_id'], ['services.id'], ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('cin'),
     sa.UniqueConstraint('email')
     )
     op.create_index(op.f('ix_users_id'), 'users', ['id'], unique=False)
