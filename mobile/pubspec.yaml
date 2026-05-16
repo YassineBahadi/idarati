@@ -31,8 +31,21 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
+  # Pour enregistrer la voix
+  record: 6.0.0
+  # Pour lire l'audio (réponse TTS)
+  just_audio: ^0.9.40
+
+  # Pour appeler le backend
+  http: ^1.2.1
+  dio: ^5.4.3+1
+
+  # Pour demander permission micro
+  permission_handler: ^11.3.1
+
+  # Animations ondes sonores
+  avatar_glow: ^2.0.2
+
   cupertino_icons: ^1.0.8
 
 dev_dependencies:
