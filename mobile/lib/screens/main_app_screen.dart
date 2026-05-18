@@ -66,6 +66,12 @@ class _MainAppScreenState extends State<MainAppScreen> {
 class _HomeTab extends StatelessWidget {
   const _HomeTab();
 
+  static const Color _darkGreen = Color(0xFF006B3F);
+  static const Color _lightBg = Color(0xFFF4FBF7);
+  static const Color _fieldBorder = Color(0xFFD7E8DE);
+  static const Color _mutedText = Color(0xFF6D7F75);
+  static const Color _softGreen = Color(0xFFEAF7F0);
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -86,8 +92,10 @@ class _HomeTab extends StatelessWidget {
             children: [
               const _HomeHeader(),
               const SizedBox(height: 20),
-              _buildQuickActions(),
+              _buildQuickActions(context),
               const SizedBox(height: 24),
+
+              // Partie en bas laissée sans changement
               const Text(
                 'Dossiers récents',
                 style: TextStyle(
@@ -117,39 +125,233 @@ class _HomeTab extends StatelessWidget {
     );
   }
 
-  Widget _buildQuickActions() {
+  Widget _buildQuickActions(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(22),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF7EB),
-        borderRadius: BorderRadius.circular(28),
+        color: _lightBg,
+        borderRadius: BorderRadius.circular(0),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Services rapides',
-            style: TextStyle(
-              color: AppColors.scaffold,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Wrap(
-            runSpacing: 14,
-            spacing: 14,
+          const Row(
             children: [
-              _QuickActionCard(title: 'Renouveler', icon: Icons.refresh),
-              _QuickActionCard(title: 'Permis', icon: Icons.drive_eta),
-              _QuickActionCard(title: 'Passeport', icon: Icons.card_travel),
-              _QuickActionCard(
-                title: 'État Civil',
-                icon: Icons.document_scanner,
+              Expanded(
+                child: Text(
+                  'Services rapides',
+                  style: TextStyle(
+                    color: AppColors.scaffold,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                'Tout voir',
+                style: TextStyle(
+                  color: AppColors.highlight,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ],
           ),
+          const SizedBox(height: 12),
+
+          GestureDetector(
+            onTap: () =>
+                Navigator.pushNamed(context, ServiceDetailScreen.routeName),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _darkGreen,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.07),
+                    blurRadius: 14,
+                    offset: const Offset(0, 7),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 45,
+                    height: 45,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.credit_card_outlined,
+                      color: Color(0xFFA8E0C1),
+                      size: 23,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Renouveler\nCIN',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            height: 1.05,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Carte d’identité\nnationale',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                            height: 1.15,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.16),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      color: Colors.white,
+                      size: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          Row(
+            children: [
+              Expanded(
+                child: _QuickActionCard(
+                  title: 'Permis de\nconduire',
+                  docs: '5 docs',
+                  icon: Icons.person_outline_rounded,
+                  onTap: () => Navigator.pushNamed(
+                    context,
+                    ServiceDetailScreen.routeName,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickActionCard(
+                  title: 'Passeport',
+                  docs: '6 docs',
+                  icon: Icons.article_outlined,
+                  onTap: () => Navigator.pushNamed(
+                    context,
+                    ServiceDetailScreen.routeName,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+
+          GestureDetector(
+            onTap: () =>
+                Navigator.pushNamed(context, ServiceDetailScreen.routeName),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _fieldBorder),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: _softGreen,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.calendar_month_outlined,
+                      color: _darkGreen,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'État Civil & Famille',
+                          style: TextStyle(
+                            color: AppColors.scaffold,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        SizedBox(height: 5),
+                        _GreenPill(text: 'Actes, naissance,\nmariage...'),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    color: _mutedText,
+                    size: 14,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _GreenPill extends StatelessWidget {
+  final String text;
+
+  const _GreenPill({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 150),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Color(0xFFDDF2E6),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Color(0xFF006B3F),
+          fontSize: 10,
+          height: 1.1,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
@@ -191,8 +393,8 @@ class _HomeHeader extends StatelessWidget {
               color: Colors.white,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: Row(
-              children: const [
+            child: const Row(
+              children: [
                 Icon(Icons.search, color: Color(0xFF375B44)),
                 SizedBox(width: 12),
                 Expanded(
@@ -212,40 +414,78 @@ class _HomeHeader extends StatelessWidget {
 
 class _QuickActionCard extends StatelessWidget {
   final String title;
+  final String docs;
   final IconData icon;
+  final VoidCallback onTap;
 
-  const _QuickActionCard({required this.title, required this.icon});
+  const _QuickActionCard({
+    required this.title,
+    required this.docs,
+    required this.icon,
+    required this.onTap,
+  });
+
+  static const Color _darkGreen = Color(0xFF006B3F);
+  static const Color _fieldBorder = Color(0xFFD7E8DE);
+  static const Color _softGreen = Color(0xFFEAF7F0);
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: (MediaQuery.of(context).size.width - 72) / 2,
+    return GestureDetector(
+      onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(16),
+        height: 112,
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFE5EFE8)),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _fieldBorder),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.025),
+              blurRadius: 10,
+              offset: const Offset(0, 5),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
-                color: AppColors.highlight,
-                borderRadius: BorderRadius.circular(14),
+                color: _softGreen,
+                borderRadius: BorderRadius.circular(11),
               ),
-              child: Icon(icon, color: Colors.white, size: 20),
+              child: Icon(icon, color: _darkGreen, size: 20),
             ),
-            const SizedBox(height: 14),
+            const Spacer(),
             Text(
               title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: AppColors.scaffold,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                height: 1.1,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDDF2E6),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                docs,
+                style: const TextStyle(
+                  color: _darkGreen,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ),
           ],
@@ -362,8 +602,8 @@ class _ServicesTab extends StatelessWidget {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(22),
               ),
-              child: Row(
-                children: const [
+              child: const Row(
+                children: [
                   Icon(Icons.search, color: AppColors.scaffold),
                   SizedBox(width: 12),
                   Expanded(
@@ -463,9 +703,9 @@ class _DossierTab extends StatelessWidget {
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: const Color(0xFFE6EFE6)),
               ),
-              child: Column(
+              child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text(
                     'Étapes du dossier',
                     style: TextStyle(
@@ -541,10 +781,10 @@ class _ProfileTab extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  Expanded(
+                  const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Text(
                           'Karim Benali',
                           style: TextStyle(

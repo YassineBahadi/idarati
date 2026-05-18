@@ -1,34 +1,46 @@
 import 'package:flutter/material.dart';
 
 class AppColors {
-  static const Color scaffold = Color(0xFF0B3A29);
-  static const Color backgroundTop = Color(0xFF093923);
-  static const Color backgroundBottom = Color(0xFF0F5C3C);
-  static const Color panel = Color(0xFF194F3B);
-  static const Color panelSurface = Color(0xFF123724);
-  static const Color highlight = Color(0xFF2BAA6E);
-  static const Color accent = Color(0xFF138054);
-  static const Color border = Color(0x1FFFFFFF);
-  static const Color textPrimary = Colors.white;
-  static const Color textSecondary = Color(0xFFB9D5C8);
-  static const Color textMuted = Color(0xFF94A999);
+  static const Color scaffold = Color(0xFFF4F8F1);
+  static const Color backgroundTop = Color(0xFF073E2A);
+  static const Color backgroundBottom = Color(0xFF0B573A);
+  static const Color panel = Color(0xFFFFFFFF);
+  static const Color panelSurface = Color(0xFFEAF3E8);
+  static const Color highlight = Color(0xFF0E7A4F);
+  static const Color accent = Color(0xFFB99149);
+  static const Color beige = Color(0xFFF8F0DF);
+  static const Color mint = Color(0xFFE4F2E8);
+  static const Color border = Color(0xFFE1EADF);
+  static const Color textPrimary = Color(0xFF183428);
+  static const Color textSecondary = Color(0xFF607568);
+  static const Color textMuted = Color(0xFF8A9A90);
+  static const Color danger = Color(0xFFD96B5B);
+
+  static List<BoxShadow> get cardShadow => [
+        BoxShadow(
+          color: Colors.black.withOpacity(0.06),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
+        ),
+      ];
 }
 
 class AppTheme {
   static ThemeData get theme {
     return ThemeData(
-      brightness: Brightness.dark,
+      brightness: Brightness.light,
       useMaterial3: true,
       scaffoldBackgroundColor: AppColors.scaffold,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.highlight,
-        primary: AppColors.highlight,
+        primary: AppColors.backgroundTop,
         secondary: AppColors.accent,
-        brightness: Brightness.dark,
+        surface: AppColors.panel,
+        brightness: Brightness.light,
       ),
       textTheme: const TextTheme(
         displayLarge: TextStyle(
-          color: AppColors.textPrimary,
+          color: AppColors.backgroundTop,
           fontSize: 32,
           fontWeight: FontWeight.w800,
           height: 1.1,
@@ -56,38 +68,87 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.highlight,
+          backgroundColor: AppColors.backgroundTop,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 18),
+          elevation: 0,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.highlight,
-          side: const BorderSide(color: AppColors.highlight, width: 1.6),
+          foregroundColor: AppColors.backgroundTop,
+          side: const BorderSide(color: AppColors.border, width: 1.2),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
           ),
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 18),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+        ),
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppColors.scaffold,
+        foregroundColor: AppColors.backgroundTop,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: AppColors.backgroundTop,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.panelSurface,
+        fillColor: Colors.white,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppColors.highlight, width: 1.4),
         ),
         hintStyle: const TextStyle(color: AppColors.textMuted),
         contentPadding: const EdgeInsets.symmetric(
-          vertical: 16,
-          horizontal: 18,
+          vertical: 14,
+          horizontal: 16,
         ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        indicatorColor: AppColors.mint,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            color: states.contains(WidgetState.selected)
+                ? AppColors.backgroundTop
+                : AppColors.textMuted,
+            fontSize: 11,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w800
+                : FontWeight.w600,
+          ),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? AppColors.highlight
+                : AppColors.textMuted,
+            size: 22,
+          ),
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: AppColors.panel,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     );
   }

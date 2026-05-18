@@ -9,6 +9,8 @@ class Demarche(Base):
     nom = Column(String(150), nullable=False)
     description = Column(Text, nullable=True)
     type = Column(String(100), nullable=True) 
+    frais = Column(String(100), nullable=True)
+    administration = Column(String(150), nullable=True)
     delai_traitement = Column(Integer, nullable=True)
     service_id = Column(Integer, ForeignKey("services.id", ondelete="CASCADE"))
     

@@ -22,6 +22,8 @@ class CoffreFortDocument(Base):
     nom = Column(String(150), nullable=False)     
     type = Column(String(50), nullable=True)       
     url = Column(Text, nullable=True)              
+    taille = Column(Integer, nullable=True)
+    categorie = Column(String(80), nullable=True)
     date_upload = Column(DateTime, server_default=func.now())
     valide = Column(Boolean, default=False)        
     
