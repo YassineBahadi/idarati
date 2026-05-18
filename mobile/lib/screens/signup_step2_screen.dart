@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
-import 'signup_step3_screen.dart';
+
+import '../auth/auth_api_client.dart';
+import '../auth/auth_session.dart';
+import 'login_screen.dart';
 
 class SignupStep2Screen extends StatefulWidget {
   static const routeName = '/signup-step-2';
@@ -12,543 +14,143 @@ class SignupStep2Screen extends StatefulWidget {
 }
 
 class _SignupStep2ScreenState extends State<SignupStep2Screen> {
-  String selectedMode = 'classic'; // 'classic' or 'vocal'
-  String selectedLanguage = 'FR';
+  String selectedMode = 'classique';
+  bool _isLoading = false;
 
-  void _next() {
-    Navigator.pushNamed(context, SignupStep3Screen.routeName);
+  static const Color _darkGreen = Color(0xFF006B3F);
+  static const Color _lightBackground = Color(0xFFF3FAF6);
+  static const Color _fieldBorder = Color(0xFFD7E8DE);
+  static const Color _mutedText = Color(0xFF7C9085);
+  static const Color _gold = Color(0xFFD6A84F);
+  static const Color _softGreen = Color(0xFFEAF7F0);
+
+  Future<void> _next() async {
+    AuthSession.pendingRegister['mode_interface'] = selectedMode;
+    setState(() => _isLoading = true);
+
+    try {
+      await AuthApiClient().register(AuthSession.pendingRegister);
+      AuthSession.logout();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Compte créé. Connectez-vous.')),
+      );
+
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        LoginScreen.routeName,
+        (route) => false,
+      );
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Inscription impossible ou backend indisponible'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: _lightBackground,
       body: SafeArea(
         child: Column(
           children: [
-            // Header vert
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-              decoration: const BoxDecoration(
-                color: AppColors.backgroundTop,
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(28),
-                  bottomRight: Radius.circular(28),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Ligne retour + "Informations"
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.arrow_back, color: Colors.white),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'Informations',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
+            _buildHeader(),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _infoBox(),
+                    const SizedBox(height: 24),
 
-                  // Badge "Étape 2 sur 3"
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Text(
-                      'Étape 2 sur 3',
+                    const Text(
+                      'Choisissez votre mode',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: Color(0xFF263B31),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Vous serez redirigé vers l’interface adaptée.',
+                      style: TextStyle(
+                        color: _mutedText,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 18),
 
-                  // INDICATEUR DE PROGRESSION (3 étapes)
-                  Row(
-                    children: [
-                      // Étape 1 - Terminée
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.check,
-                                size: 18,
-                                color: AppColors.backgroundTop,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Étape 1',
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.8),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      // Trait entre étape 1 et 2
-                      Expanded(
-                        child: Container(
-                          height: 2,
-                          color: Colors.white.withOpacity(0.6),
-                        ),
-                      ),
-                      // Étape 2 - En cours (trait jaune)
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE6A017),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 2,
-                                ),
-                              ),
-                              child: const Center(
-                                child: Text(
-                                  '2',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Étape 2',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            // Petit trait jaune sous l'étape 2
-                            Container(
-                              width: 30,
-                              height: 2,
-                              margin: const EdgeInsets.only(top: 4),
-                              color: const Color(0xFFE6A017),
-                            ),
-                          ],
-                        ),
-                      ),
-                      // Trait entre étape 2 et 3
-                      Expanded(
-                        child: Container(
-                          height: 2,
-                          color: Colors.white.withOpacity(0.3),
-                        ),
-                      ),
-                      // Étape 3 - À venir
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.3),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Center(
-                                child: Text(
-                                  '3',
-                                  style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Étape 3',
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.5),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Titre
-                  const Text(
-                    'Mode d\'accès',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
+                    _modeCard(
+                      mode: 'classique',
+                      title: 'Mode classique',
+                      subtitle:
+                          'Navigation tactile avec textes, menus et formulaires. Adapté aux utilisateurs à l’aise avec les applications mobiles.',
+                      icon: Icons.touch_app_outlined,
+                      badge: 'RECOMMANDÉ',
                     ),
-                  ),
-                  const SizedBox(height: 8),
+                    const SizedBox(height: 16),
 
-                  // Sous-titre
-                  const Text(
-                    'Comment souhaitez-vous naviguer ?',
-                    style: TextStyle(color: Colors.white70, fontSize: 15),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-              ),
-            ),
-
-            // Contenu (le reste reste identique)
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Message d'information
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF0F7F2),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE0ECD0)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.info_outline,
-                            size: 20,
-                            color: Color(0xFF7A9E7A),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Vous pouvez changer de mode à tout moment depuis les paramètres.',
-                              style: TextStyle(
-                                color: const Color(0xFF4A6B4A),
-                                fontSize: 13,
-                                height: 1.4,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Mode Classique
-                    const Text(
-                      'RECOMMANDÉ',
-                      style: TextStyle(
-                        color: Color(0xFFE6A017),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          selectedMode = 'classic';
-                        });
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: selectedMode == 'classic'
-                              ? const Color(0xFFE8F5E9)
-                              : Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: selectedMode == 'classic'
-                                ? AppColors.highlight
-                                : const Color(0xFFE5E5E5),
-                            width: selectedMode == 'classic' ? 2 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 50,
-                              height: 50,
-                              decoration: BoxDecoration(
-                                color: selectedMode == 'classic'
-                                    ? AppColors.backgroundTop
-                                    : const Color(0xFFF0F0F0),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Icon(
-                                Icons.touch_app,
-                                size: 28,
-                                color: selectedMode == 'classic'
-                                    ? Colors.white
-                                    : const Color(0xFF9E9E9E),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Mode Classique',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.scaffold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Navigation tactile avec textes et menus. Idéal si vous êtes à l\'aise avec les applications mobiles.',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: const Color(0xFF757575),
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.bookmark,
-                                        size: 14,
-                                        color: Color(0xFF9E9E9E),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Français - English - Darija',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: const Color(0xFF9E9E9E),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (selectedMode == 'classic')
-                              Container(
-                                width: 24,
-                                height: 24,
-                                decoration: BoxDecoration(
-                                  color: AppColors.highlight,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.check,
-                                  size: 16,
-                                  color: Colors.white,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Mode Vocal
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          selectedMode = 'vocal';
-                        });
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: selectedMode == 'vocal'
-                              ? const Color(0xFFE8F5E9)
-                              : Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: selectedMode == 'vocal'
-                                ? AppColors.highlight
-                                : const Color(0xFFE5E5E5),
-                            width: selectedMode == 'vocal' ? 2 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 50,
-                              height: 50,
-                              decoration: BoxDecoration(
-                                color: selectedMode == 'vocal'
-                                    ? AppColors.backgroundTop
-                                    : const Color(0xFFF0F0F0),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Icon(
-                                Icons.mic,
-                                size: 28,
-                                color: selectedMode == 'vocal'
-                                    ? Colors.white
-                                    : const Color(0xFF9E9E9E),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Mode Vocal',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.scaffold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Parlez pour naviguer, sans avoir besoin de lire ni d\'écrire. Conçu pour tous.',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: const Color(0xFF757575),
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.bookmark,
-                                        size: 14,
-                                        color: Color(0xFF9E9E9E),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Darija - Amazigh',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: const Color(0xFF9E9E9E),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (selectedMode == 'vocal')
-                              Container(
-                                width: 24,
-                                height: 24,
-                                decoration: BoxDecoration(
-                                  color: AppColors.highlight,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.check,
-                                  size: 16,
-                                  color: Colors.white,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-
-                    // Section Langue
-                    const Text(
-                      'LANGUE',
-                      style: TextStyle(
-                        color: Color(0xFF9E9E9E),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        _buildLanguageButton(
-                          code: 'FR',
-                          name: 'Français',
-                          isSelected: selectedLanguage == 'FR',
-                        ),
-                        const SizedBox(width: 12),
-                        _buildLanguageButton(
-                          code: 'EN',
-                          name: 'English',
-                          isSelected: selectedLanguage == 'EN',
-                        ),
-                        const SizedBox(width: 12),
-                        _buildLanguageButton(
-                          code: 'ع',
-                          name: 'Arabic',
-                          isSelected: selectedLanguage == 'ع',
-                        ),
-                      ],
+                    _modeCard(
+                      mode: 'analphabete',
+                      title: 'Mode guidé vocal',
+                      subtitle:
+                          'Parcours simplifié avec grandes icônes et guidage vocal. Adapté aux utilisateurs qui préfèrent parler.',
+                      icon: Icons.mic_none_rounded,
+                      badge: null,
                     ),
                     const SizedBox(height: 32),
 
-                    // Bouton Continuer
                     SizedBox(
                       width: double.infinity,
+                      height: 56,
                       child: ElevatedButton(
-                        onPressed: _next,
+                        onPressed: _isLoading ? null : _next,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.scaffold,
+                          backgroundColor: _darkGreen,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                          disabledBackgroundColor: Colors.grey.shade300,
                           elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
                         ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'Continuer',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
+                        child: _isLoading
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.3,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'Créer le compte',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  SizedBox(width: 10),
+                                  Icon(Icons.arrow_forward, size: 20),
+                                ],
                               ),
-                            ),
-                            SizedBox(width: 8),
-                            Icon(Icons.arrow_forward, size: 18),
-                          ],
-                        ),
                       ),
                     ),
                   ],
@@ -561,48 +163,240 @@ class _SignupStep2ScreenState extends State<SignupStep2Screen> {
     );
   }
 
-  Widget _buildLanguageButton({
-    required String code,
-    required String name,
-    required bool isSelected,
-  }) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            selectedLanguage = code;
-          });
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected ? AppColors.backgroundTop : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isSelected ? AppColors.highlight : const Color(0xFFE5E5E5),
-              width: isSelected ? 2 : 1,
-            ),
-          ),
-          child: Column(
+  Widget _buildHeader() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
+      decoration: const BoxDecoration(color: _darkGreen),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Text(
-                code,
-                style: TextStyle(
-                  color: isSelected ? Colors.white : AppColors.scaffold,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
+              InkWell(
+                onTap: () => Navigator.pop(context),
+                borderRadius: BorderRadius.circular(20),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.arrow_back, color: Colors.white, size: 20),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                name,
+              const SizedBox(width: 8),
+              const Text(
+                'Informations',
                 style: TextStyle(
-                  color: isSelected ? Colors.white70 : const Color(0xFF757575),
-                  fontSize: 11,
+                  color: Colors.white70,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 22),
+          const Text(
+            'Étape 2 sur 2',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _progressBar(),
+          const SizedBox(height: 24),
+          const Text(
+            'Mode d’accès',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 24,
+              fontWeight: FontWeight.w900,
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Comment souhaitez-vous naviguer ?',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _progressBar() {
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: 4,
+            decoration: BoxDecoration(
+              color: _gold,
+              borderRadius: BorderRadius.circular(50),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            height: 4,
+            decoration: BoxDecoration(
+              color: _gold,
+              borderRadius: BorderRadius.circular(50),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _infoBox() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _softGreen,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _fieldBorder),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, size: 21, color: _darkGreen),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Vous pouvez changer de mode plus tard depuis les paramètres.',
+              style: TextStyle(
+                color: Color(0xFF3E5F4D),
+                fontSize: 13,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _modeCard({
+    required String mode,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required String? badge,
+  }) {
+    final bool selected = selectedMode == mode;
+
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          selectedMode = mode;
+        });
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: selected ? _softGreen : Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: selected ? _darkGreen : _fieldBorder,
+            width: selected ? 1.6 : 1.1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.035),
+              blurRadius: 16,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: selected ? _darkGreen : const Color(0xFFF2F7F4),
+                borderRadius: BorderRadius.circular(17),
+              ),
+              child: Icon(
+                icon,
+                color: selected ? Colors.white : _darkGreen,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (badge != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _gold.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        badge,
+                        style: const TextStyle(
+                          color: _gold,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Color(0xFF263B31),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: _mutedText,
+                      fontSize: 13,
+                      height: 1.4,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: selected ? _darkGreen : Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? _darkGreen : _fieldBorder,
+                  width: 1.3,
+                ),
+              ),
+              child: selected
+                  ? const Icon(Icons.check, color: Colors.white, size: 16)
+                  : null,
+            ),
+          ],
         ),
       ),
     );

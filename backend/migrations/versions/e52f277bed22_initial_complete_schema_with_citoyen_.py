@@ -45,7 +45,7 @@ def upgrade() -> None:
     sa.Column('nom', sa.String(length=100), nullable=False),
     sa.Column('prenom', sa.String(length=100), nullable=False),
     sa.Column('cin', sa.String(length=20), nullable=False),
-    sa.Column('telephone', sa.String(length=20), nullable=True),
+    sa.Column('telephone', sa.String(length=20), nullable=False),
     sa.Column('email', sa.String(length=150), nullable=False),
     sa.Column('mot_de_passe', sa.Text(), nullable=False),
     sa.Column('role', sa.Enum('CITOYEN', 'ADMIN_METIER', 'ADMIN_GLOBAL', name='userrole'), nullable=False),

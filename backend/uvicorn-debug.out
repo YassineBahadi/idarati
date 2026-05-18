@@ -1,0 +1,5 @@
+INFO:     127.0.0.1:61920 - "POST /auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61920 - "GET /procedures HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61920 - "GET /centers/nearby?ville=Casablanca&type_demarche=CIN HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61920 - "GET /appointments/slots?center_id=1&day=2026-05-20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61920 - "POST /appointments HTTP/1.1" 500 Internal Server Error

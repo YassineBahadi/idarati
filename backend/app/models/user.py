@@ -16,8 +16,10 @@ class User(Base):
     nom = Column(String(100), nullable=False)
     prenom = Column(String(100), nullable=False)
     cin = Column(String(20), unique=True, nullable=False)      # Carte d'identité nationale
-    telephone = Column(String(20))
+    telephone = Column(String(20), nullable=False)
     email = Column(String(150), unique=True, nullable=False)
+    adresse = Column(Text, nullable=True)
+    ville = Column(String(100), nullable=True)
     mot_de_passe = Column(Text, nullable=False)                # Text pour les hash longs
     role = Column(Enum(UserRole), nullable=False)
     
