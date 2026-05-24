@@ -29,6 +29,7 @@ def init_classique_schema() -> None:
         "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS email_sent BOOLEAN DEFAULT FALSE NOT NULL",
         "ALTER TABLE coffre_fort_documents ADD COLUMN IF NOT EXISTS taille INTEGER",
         "ALTER TABLE coffre_fort_documents ADD COLUMN IF NOT EXISTS categorie VARCHAR(80)",
+        "ALTER TABLE request_documents ADD COLUMN IF NOT EXISTS required_document_id INTEGER",
         "ALTER TABLE demandes ADD COLUMN IF NOT EXISTS retrait_mode VARCHAR(30)",
         "ALTER TABLE demandes ADD COLUMN IF NOT EXISTS adresse_livraison TEXT",
         "ALTER TABLE demandes ADD COLUMN IF NOT EXISTS statut_livraison VARCHAR(50)",
@@ -40,6 +41,24 @@ def init_classique_schema() -> None:
             )
         for statement in statements:
             connection.execute(text(statement))
+        connection.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint
+                        WHERE conname = 'fk_request_documents_required_document'
+                    ) THEN
+                        ALTER TABLE request_documents
+                        ADD CONSTRAINT fk_request_documents_required_document
+                        FOREIGN KEY (required_document_id)
+                        REFERENCES required_documents(id) ON DELETE SET NULL;
+                    END IF;
+                END $$;
+                """
+            )
+        )
 
 
 def seed_classique_data(db: Session) -> None:

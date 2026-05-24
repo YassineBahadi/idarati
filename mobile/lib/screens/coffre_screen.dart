@@ -14,7 +14,7 @@ class CoffreScreen extends StatefulWidget {
 class _CoffreScreenState extends State<CoffreScreen> {
   int _selectedNavIndex = 3; // Coffre est l'index 3
 
-  List<Document> _documents = [
+  final List<Document> _documents = [
     Document(
       id: '1',
       title: 'Carte Nationale (CIN)',

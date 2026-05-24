@@ -9,15 +9,18 @@ class CitoyenApiClient {
   CitoyenApiClient({this.baseUrl = 'http://10.0.2.2:8015'});
 
   final String baseUrl;
-  final HttpClient _client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+  final HttpClient _client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 3);
 
   Future<List<Demarche>> getDemarches({String? query}) async {
-    final uri = Uri.parse(query == null || query.isEmpty
-            ? '$baseUrl/procedures'
-            : '$baseUrl/procedures/search')
-        .replace(
-      queryParameters: query == null || query.isEmpty ? null : {'q': query},
-    );
+    final uri =
+        Uri.parse(
+          query == null || query.isEmpty
+              ? '$baseUrl/procedures'
+              : '$baseUrl/procedures/search',
+        ).replace(
+          queryParameters: query == null || query.isEmpty ? null : {'q': query},
+        );
     final data = await _getList(uri);
     return data.map((item) => Demarche.fromJson(item)).toList();
   }
@@ -36,9 +39,9 @@ class CitoyenApiClient {
 
   Future<List<CreneauRdv>> getCreneaux(int centreId, DateTime day) async {
     final date = day.toIso8601String().split('T').first;
-    final uri = Uri.parse('$baseUrl/appointments/slots').replace(
-      queryParameters: {'center_id': '$centreId', 'day': date},
-    );
+    final uri = Uri.parse(
+      '$baseUrl/appointments/slots',
+    ).replace(queryParameters: {'center_id': '$centreId', 'day': date});
     final data = await _getList(uri);
     return data.map((item) => CreneauRdv.fromJson(item)).toList();
   }
@@ -82,7 +85,9 @@ class CitoyenApiClient {
   }
 
   Future<Map<String, dynamic>> annulerRdv(int appointmentId) async {
-    final request = await _client.deleteUrl(Uri.parse('$baseUrl/appointments/$appointmentId'));
+    final request = await _client.deleteUrl(
+      Uri.parse('$baseUrl/appointments/$appointmentId'),
+    );
     _addAuth(request);
     final response = await request.close();
     return _decodeObject(response);
@@ -128,9 +133,9 @@ class CitoyenApiClient {
     }
 
     final boundary = '----idarati-${DateTime.now().millisecondsSinceEpoch}';
-    final uri = Uri.parse('$baseUrl/documents/upload').replace(
-      queryParameters: {'categorie': categorie},
-    );
+    final uri = Uri.parse(
+      '$baseUrl/documents/upload',
+    ).replace(queryParameters: {'categorie': categorie});
     final request = await _client.postUrl(uri);
     _addAuth(request);
     request.headers.set(
@@ -171,11 +176,19 @@ class CitoyenApiClient {
     required int documentId,
   }) async {
     await _post(
-      Uri.parse('$baseUrl/requests/$demandeId/documents').replace(
-        queryParameters: {'document_id': '$documentId'},
-      ),
+      Uri.parse(
+        '$baseUrl/requests/$demandeId/documents',
+      ).replace(queryParameters: {'document_id': '$documentId'}),
       {},
     );
+  }
+
+  Future<Map<String, dynamic>> getCompletion(int demandeId) {
+    return _getObject(Uri.parse('$baseUrl/requests/$demandeId/completion'));
+  }
+
+  Future<Map<String, dynamic>> soumettreDemande(int demandeId) {
+    return _post(Uri.parse('$baseUrl/requests/$demandeId/submit'), {});
   }
 
   Future<Map<String, dynamic>> choisirRetraitLivraison({
@@ -190,7 +203,9 @@ class CitoyenApiClient {
   }
 
   Future<Uint8List> telechargerRecepisse(int demandeId) async {
-    final request = await _client.getUrl(Uri.parse('$baseUrl/requests/$demandeId/pdf'));
+    final request = await _client.getUrl(
+      Uri.parse('$baseUrl/requests/$demandeId/pdf'),
+    );
     _addAuth(request);
     final response = await request.close();
     if (response.statusCode >= 400) {
@@ -204,7 +219,9 @@ class CitoyenApiClient {
   }
 
   Future<void> supprimerDocument(int documentId) async {
-    final request = await _client.deleteUrl(Uri.parse('$baseUrl/documents/$documentId'));
+    final request = await _client.deleteUrl(
+      Uri.parse('$baseUrl/documents/$documentId'),
+    );
     _addAuth(request);
     final response = await request.close();
     if (response.statusCode >= 400) {
@@ -221,7 +238,11 @@ class CitoyenApiClient {
     await _put(Uri.parse('$baseUrl/notifications/$notificationId/read'), {});
   }
 
-  Future<void> mettreAJourChecklist(int demandeId, int itemId, bool checked) async {
+  Future<void> mettreAJourChecklist(
+    int demandeId,
+    int itemId,
+    bool checked,
+  ) async {
     await _put(Uri.parse('$baseUrl/requests/$demandeId/checklist/$itemId'), {
       'checked': checked,
     });
@@ -247,11 +268,9 @@ class CitoyenApiClient {
     return _decodeObject(response);
   }
 
-  Future<Map<String, dynamic>> _patch(Uri uri, Map<String, dynamic> body) async {
-    final request = await _client.patchUrl(uri);
-    request.headers.contentType = ContentType.json;
+  Future<Map<String, dynamic>> _getObject(Uri uri) async {
+    final request = await _client.getUrl(uri);
     _addAuth(request);
-    request.write(jsonEncode(body));
     final response = await request.close();
     return _decodeObject(response);
   }
@@ -265,7 +284,9 @@ class CitoyenApiClient {
     return _decodeObject(response);
   }
 
-  Future<Map<String, dynamic>> _decodeObject(HttpClientResponse response) async {
+  Future<Map<String, dynamic>> _decodeObject(
+    HttpClientResponse response,
+  ) async {
     final decoded = await _decode(response);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Reponse API inattendue');
@@ -276,7 +297,9 @@ class CitoyenApiClient {
   Future<dynamic> _decode(HttpClientResponse response) async {
     final body = await utf8.decoder.bind(response).join();
     if (response.statusCode >= 400) {
-      throw HttpException(body.isEmpty ? 'Erreur ${response.statusCode}' : body);
+      throw HttpException(
+        body.isEmpty ? 'Erreur ${response.statusCode}' : body,
+      );
     }
     return body.isEmpty ? null : jsonDecode(body);
   }

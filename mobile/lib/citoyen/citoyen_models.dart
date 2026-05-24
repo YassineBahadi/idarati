@@ -197,6 +197,8 @@ class DemandeCitoyen {
   final String statut;
   final List<Map<String, dynamic>> historique;
   final List<Map<String, dynamic>> checklist;
+  final List<Map<String, dynamic>> documents;
+  final Map<String, dynamic> completion;
   final String? retraitMode;
   final String? adresseLivraison;
   final String? statutLivraison;
@@ -208,6 +210,8 @@ class DemandeCitoyen {
     required this.statut,
     required this.historique,
     this.checklist = const [],
+    this.documents = const [],
+    this.completion = const {},
     this.retraitMode,
     this.adresseLivraison,
     this.statutLivraison,
@@ -221,6 +225,8 @@ class DemandeCitoyen {
       statut: json['statut'] as String? ?? '',
       historique: List<Map<String, dynamic>>.from(json['historique'] ?? []),
       checklist: List<Map<String, dynamic>>.from(json['checklist'] ?? []),
+      documents: List<Map<String, dynamic>>.from(json['documents'] ?? []),
+      completion: Map<String, dynamic>.from(json['completion'] ?? {}),
       retraitMode: json['retrait_mode'] as String?,
       adresseLivraison: json['adresse_livraison'] as String?,
       statutLivraison: json['statut_livraison'] as String?,

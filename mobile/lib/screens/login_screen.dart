@@ -62,9 +62,14 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       Navigator.pushNamedAndRemoveUntil(context, routeName, (route) => false);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
-      _showMessage('Identifiants invalides ou backend indisponible');
+      _showMessage(
+        ApiErrorMessages.from(
+          error,
+          fallback: 'Connexion impossible pour le moment.',
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);

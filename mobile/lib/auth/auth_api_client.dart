@@ -3,6 +3,111 @@ import 'dart:io';
 
 import 'auth_session.dart';
 
+class ApiErrorMessages {
+  static String from(Object error, {String fallback = 'Erreur inattendue'}) {
+    if (error is SocketException) {
+      return 'Backend indisponible. Verifiez que le serveur est lance.';
+    }
+    if (error is HttpException) {
+      return _fromBody(error.message, fallback: fallback);
+    }
+    if (error is FormatException) {
+      return 'Reponse backend invalide.';
+    }
+    return fallback;
+  }
+
+  static String _fromBody(String body, {required String fallback}) {
+    if (body.trim().isEmpty) return fallback;
+
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        final detail = decoded['detail'];
+        return _detailToMessage(detail, fallback: fallback);
+      }
+    } catch (_) {
+      return _friendlyMessage(body, fallback: fallback);
+    }
+
+    return _friendlyMessage(body, fallback: fallback);
+  }
+
+  static String _detailToMessage(Object? detail, {required String fallback}) {
+    if (detail is String) {
+      return _friendlyMessage(detail, fallback: fallback);
+    }
+    if (detail is List && detail.isNotEmpty) {
+      final first = detail.first;
+      if (first is Map<String, dynamic>) {
+        final msg = first['msg'];
+        if (msg is String && msg.isNotEmpty) {
+          return _friendlyMessage(msg, fallback: fallback);
+        }
+      }
+    }
+    if (detail is Map<String, dynamic>) {
+      final message = detail['message'] ?? detail['error'] ?? detail['detail'];
+      if (message is String) {
+        return _friendlyMessage(message, fallback: fallback);
+      }
+    }
+    return fallback;
+  }
+
+  static String _friendlyMessage(String message, {required String fallback}) {
+    final clean = message.trim();
+    final lower = clean.toLowerCase();
+
+    if (lower.contains('compte deja existant') ||
+        lower.contains('already exists') ||
+        lower.contains('duplicate')) {
+      return 'Un compte existe deja avec cet email, telephone ou CIN.';
+    }
+    if (lower.contains('identifiants invalides')) {
+      return 'Identifiant ou mot de passe incorrect.';
+    }
+    if (lower.contains('cin invalide')) {
+      return 'CIN introuvable. Verifiez le numero saisi.';
+    }
+    if (lower.contains('date de naissance invalide') &&
+        lower.contains('format attendu')) {
+      return 'Date de naissance invalide. Format attendu : JJ/MM/AAAA.';
+    }
+    if (lower.contains('date de naissance invalide')) {
+      return 'La date de naissance ne correspond pas au compte.';
+    }
+    if (lower.contains('telephone') && lower.contains('cin')) {
+      return 'Le telephone et la CIN sont obligatoires.';
+    }
+    if (lower.contains('mode utilisateur invalide')) {
+      return 'Mode utilisateur invalide. Choisissez classique ou guide vocal.';
+    }
+    if (lower.contains('document cin obligatoire')) {
+      return 'Ajoutez une photo ou un fichier de votre CIN.';
+    }
+    if (lower.contains('cin obligatoire')) {
+      return 'La CIN est obligatoire.';
+    }
+    if (lower.contains('format de document non supporte')) {
+      return 'Format non supporte. Utilisez JPG, PNG, WEBP, HEIC ou PDF.';
+    }
+    if (lower.contains('document cin vide')) {
+      return 'Le document CIN est vide. Choisissez un autre fichier.';
+    }
+    if (lower.contains('document cin trop volumineux')) {
+      return 'Document CIN trop volumineux. Taille maximale : 8 Mo.';
+    }
+    if (lower.contains('connection refused') ||
+        lower.contains('connection failed') ||
+        lower.contains('network is unreachable')) {
+      return 'Backend indisponible. Verifiez le port et relancez le serveur.';
+    }
+    if (clean.startsWith('Erreur ')) return clean;
+    return clean.isEmpty ? fallback : clean;
+  }
+}
+
 class AuthApiClient {
   AuthApiClient({this.baseUrl = 'http://10.0.2.2:8015'});
 
