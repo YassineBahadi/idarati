@@ -43,12 +43,17 @@ class _SignupStep2ScreenState extends State<SignupStep2Screen> {
         LoginScreen.routeName,
         (route) => false,
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Inscription impossible ou backend indisponible'),
+        SnackBar(
+          content: Text(
+            ApiErrorMessages.from(
+              error,
+              fallback: 'Inscription impossible pour le moment.',
+            ),
+          ),
         ),
       );
     } finally {

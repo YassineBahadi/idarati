@@ -85,69 +85,158 @@ class _SimpleMapScreenState extends State<SimpleMapScreen> {
     } catch (_) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Rendez-vous impossible')));
+      ).showSnackBar(const SnackBar(content: Text('الموعد ما قدرش يتدار')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5FBF7),
+      backgroundColor: const Color(0xFFF8FAF9),
       appBar: AppBar(
         backgroundColor: AppColors.backgroundTop,
         foregroundColor: Colors.white,
-        title: const Text('Agence proche'),
+        elevation: 0,
+        title: const Text(
+          'أقرب مركز',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CircularProgressIndicator(color: AppColors.backgroundTop),
+                    SizedBox(height: 16),
+                    Text(
+                      'تالا بينا شوية...',
+                      style: TextStyle(color: Color(0xFF6B7E82), fontSize: 14),
+                    ),
+                  ],
+                ),
+              )
             : Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   children: [
+                    // Carte de la localisation stylisée
                     Expanded(
                       child: Container(
                         width: double.infinity,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE1F1EA),
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(color: const Color(0xFFC6DFD1)),
+                          gradient: LinearGradient(
+                            colors: [
+                              const Color(0xFFE8F5F0),
+                              const Color(0xFFD5E8E0),
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(32),
+                          border: Border.all(
+                            color: const Color(0xFFC6DFD1),
+                            width: 1,
+                          ),
                         ),
                         child: Stack(
                           children: [
+                            // Lignes décoratives (routes simplifiées)
                             Positioned(
                               top: 60,
                               left: 28,
                               right: 28,
-                              child: Container(height: 12, color: Colors.white),
+                              child: Container(
+                                height: 3,
+                                color: Colors.white.withOpacity(0.6),
+                              ),
                             ),
                             Positioned(
-                              top: 170,
+                              top: 130,
                               left: 40,
-                              right: 20,
-                              child: Container(height: 12, color: Colors.white),
+                              right: 60,
+                              child: Container(
+                                height: 3,
+                                color: Colors.white.withOpacity(0.6),
+                              ),
                             ),
                             Positioned(
-                              bottom: 120,
+                              top: 200,
                               left: 20,
-                              right: 50,
-                              child: Container(height: 12, color: Colors.white),
+                              right: 80,
+                              child: Container(
+                                height: 3,
+                                color: Colors.white.withOpacity(0.6),
+                              ),
                             ),
+                            Positioned(
+                              bottom: 140,
+                              left: 50,
+                              right: 30,
+                              child: Container(
+                                height: 3,
+                                color: Colors.white.withOpacity(0.6),
+                              ),
+                            ),
+                            // Point central (position de l'utilisateur)
+                            Positioned(
+                              top: 120,
+                              left: 60,
+                              child: Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF1A7F64),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            // Icône marqueur de localisation
                             Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  // Icône marqueur avec image
                                   Container(
-                                    width: 94,
-                                    height: 94,
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFFE64A4A),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      Icons.location_on,
+                                    width: 80,
+                                    height: 80,
+                                    decoration: BoxDecoration(
                                       color: Colors.white,
-                                      size: 56,
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.1),
+                                          blurRadius: 12,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(40),
+                                      child: Image.asset(
+                                        'assets/images/location_marker.png',
+                                        width: 50,
+                                        height: 50,
+                                        errorBuilder:
+                                            (context, error, stackTrace) =>
+                                                Icon(
+                                                  Icons.location_on,
+                                                  color: const Color(
+                                                    0xFFE64A4A,
+                                                  ),
+                                                  size: 50,
+                                                ),
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(height: 16),
@@ -159,24 +248,97 @@ class _SimpleMapScreenState extends State<SimpleMapScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
+
+                    // Bouton Accepter RDV
                     SizedBox(
                       width: double.infinity,
-                      height: 64,
-                      child: ElevatedButton.icon(
-                        onPressed: _center == null ? null : _reserve,
-                        icon: const Icon(Icons.check_circle, size: 28),
-                        label: const Text('Accepter RDV'),
+                      height: 56,
+                      child: ElevatedButton(
+                        onPressed: _center == null || _slot == null
+                            ? null
+                            : _reserve,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1A7F64),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          disabledBackgroundColor: Colors.grey[300],
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 24,
+                              height: 24,
+                              child: Image.asset(
+                                'assets/images/check_icon.png',
+                                errorBuilder: (context, error, stackTrace) =>
+                                    const Icon(
+                                      Icons.check_circle,
+                                      size: 22,
+                                      color: Colors.white,
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            const Text(
+                              'نعم هاد الموعد',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
+
+                    // Bouton Autre créneau
                     SizedBox(
                       width: double.infinity,
-                      height: 58,
-                      child: OutlinedButton.icon(
+                      height: 54,
+                      child: OutlinedButton(
                         onPressed: _load,
-                        icon: const Icon(Icons.schedule, size: 24),
-                        label: const Text('Autre creneau'),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(
+                            color: Color(0xFF1A7F64),
+                            width: 1.5,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 20,
+                              height: 20,
+                              child: Image.asset(
+                                'assets/images/calendar_icon.png',
+                                errorBuilder: (context, error, stackTrace) =>
+                                    const Icon(
+                                      Icons.calendar_today,
+                                      size: 18,
+                                      color: Color(0xFF1A7F64),
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            const Text(
+                              'موعد آخر',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF1A7F64),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -196,32 +358,139 @@ class _InfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 22),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         children: [
-          Text(
-            center?.nom ?? 'Aucune agence',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.scaffold,
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-            ),
+          // Nom du centre avec icône
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                child: Image.asset(
+                  'assets/images/building_icon.png',
+                  errorBuilder: (context, error, stackTrace) => const Icon(
+                    Icons.location_city,
+                    size: 20,
+                    color: Color(0xFF1A7F64),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  center?.nom ?? 'ماكاين حتى مركز',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFF1A2E35),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(center?.adresse ?? '', textAlign: TextAlign.center),
-          const SizedBox(height: 6),
-          Text('${center?.distanceKm.toStringAsFixed(1) ?? '-'} km'),
+          const SizedBox(height: 12),
+
+          // Adresse avec icône
+          Row(
+            children: [
+              Container(
+                width: 18,
+                height: 18,
+                child: Image.asset(
+                  'assets/images/address_icon.png',
+                  errorBuilder: (context, error, stackTrace) => const Icon(
+                    Icons.location_on,
+                    size: 16,
+                    color: Color(0xFF6B7E82),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  center?.adresse ?? 'عنوان المركز',
+                  style: const TextStyle(
+                    color: Color(0xFF4A5B5F),
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          // Distance avec icône
+          Row(
+            children: [
+              Container(
+                width: 18,
+                height: 18,
+                child: Image.asset(
+                  'assets/images/distance_icon.png',
+                  errorBuilder: (context, error, stackTrace) => const Icon(
+                    Icons.straighten,
+                    size: 16,
+                    color: Color(0xFF6B7E82),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${center?.distanceKm.toStringAsFixed(1) ?? '-'} كيلومتر',
+                style: const TextStyle(color: Color(0xFF4A5B5F), fontSize: 13),
+              ),
+            ],
+          ),
+
           if (slot != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              '${slot!.date} - ${slot!.heure}',
-              style: const TextStyle(fontWeight: FontWeight.w900),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A7F64).withOpacity(0.1),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 18,
+                    height: 18,
+                    child: Image.asset(
+                      'assets/images/clock_icon.png',
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.access_time,
+                        size: 16,
+                        color: Color(0xFF1A7F64),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${slot!.date} - ${slot!.heure}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: Color(0xFF1A7F64),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ],

@@ -80,9 +80,14 @@ class _LoginCinScreenState extends State<LoginCinScreen> {
       );
 
       Navigator.pushNamedAndRemoveUntil(context, routeName, (route) => false);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
-      _showMessage('CIN invalide ou document non reconnu');
+      _showMessage(
+        ApiErrorMessages.from(
+          error,
+          fallback: 'Connexion CIN impossible pour le moment.',
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);

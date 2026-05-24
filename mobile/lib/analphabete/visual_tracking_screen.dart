@@ -72,78 +72,232 @@ class _VisualTrackingScreenState extends State<VisualTrackingScreen> {
     }.contains(status);
     final ready = {'PRETE', 'TERMINEE', 'ACCEPTEE'}.contains(status);
     return [
-      _TrackingStep('Documents', Icons.description, docsDone),
-      _TrackingStep('Rendez-vous', Icons.calendar_month, appointmentDone),
-      _TrackingStep('Traitement', Icons.hourglass_top, processing),
-      _TrackingStep('Pret', Icons.check_circle, ready),
+      _TrackingStep('الوثائق', Icons.description, docsDone),
+      _TrackingStep('الموعد', Icons.calendar_month, appointmentDone),
+      _TrackingStep('المعالجة', Icons.hourglass_top, processing),
+      _TrackingStep('جاهز', Icons.check_circle, ready),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5FBF7),
+      backgroundColor: const Color(0xFFF8FAF9),
       appBar: AppBar(
         backgroundColor: AppColors.backgroundTop,
         foregroundColor: Colors.white,
-        title: const Text('Suivi'),
+        elevation: 0,
+        title: const Text(
+          'متابعة الملف',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
-          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+          IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, color: Colors.white),
+          ),
         ],
       ),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.all(22),
-                children: [
-                  const Icon(
-                    Icons.track_changes,
-                    color: AppColors.highlight,
-                    size: 90,
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    _demande?.numeroDossier.isNotEmpty == true
-                        ? _demande!.numeroDossier
-                        : 'Votre dossier',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.scaffold,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
+            ? const Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CircularProgressIndicator(color: AppColors.backgroundTop),
+                    SizedBox(height: 16),
+                    Text(
+                      'تالا بينا شوية...',
+                      style: TextStyle(color: Color(0xFF6B7E82), fontSize: 14),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  for (final step in _steps(_demande)) _StepCard(step: step),
-                  const SizedBox(height: 20),
-                  const Text('Messages', style: _titleStyle),
-                  const SizedBox(height: 8),
-                  if (_notifications.isEmpty)
-                    const _MessageCard(message: 'Aucun message')
-                  else
-                    ..._notifications
-                        .take(4)
-                        .map((item) => _MessageCard(message: item.message)),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    height: 62,
-                    child: ElevatedButton.icon(
-                      onPressed: () =>
-                          Navigator.popUntil(context, (route) => route.isFirst),
-                      icon: const Icon(Icons.home, size: 26),
-                      label: const Text('Accueil'),
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              )
+            : (_demande == null ? _buildEmptyView() : _buildTrackingContent()),
       ),
+    );
+  }
+
+  Widget _buildEmptyView() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 100,
+            height: 100,
+            decoration: BoxDecoration(
+              color: Colors.grey[100],
+              shape: BoxShape.circle,
+            ),
+            child: Image.asset(
+              'assets/images/folder_icon.png',
+              width: 50,
+              height: 50,
+              errorBuilder: (context, error, stackTrace) =>
+                  Icon(Icons.folder_open, size: 50, color: Colors.grey[400]),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'ما كاين حتى ملف',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1A2E35),
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'ماعندك حتى ملف فهاد اللحظة',
+            style: TextStyle(fontSize: 14, color: Color(0xFF6B7E82)),
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('رجوع'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1A7F64),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTrackingContent() {
+    return ListView(
+      padding: const EdgeInsets.all(22),
+      children: [
+        // Icône de suivi
+        Container(
+          width: 90,
+          height: 90,
+          decoration: BoxDecoration(
+            color: const Color(0xFF1A7F64).withOpacity(0.1),
+            shape: BoxShape.circle,
+          ),
+          child: Image.asset(
+            'assets/images/tracking_icon.png',
+            width: 50,
+            height: 50,
+            errorBuilder: (context, error, stackTrace) =>
+                Icon(Icons.track_changes, color: AppColors.highlight, size: 50),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Numéro de dossier
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1A7F64).withOpacity(0.1),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            _demande?.numeroDossier.isNotEmpty == true
+                ? _demande!.numeroDossier
+                : 'ملف رقم ${_demande?.id ?? ''}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Color(0xFF1A7F64),
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+
+        // Étapes de suivi
+        for (final step in _steps(_demande)) _StepCard(step: step),
+        const SizedBox(height: 24),
+
+        // Section Messages
+        Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: AppColors.highlight.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(Icons.message, color: AppColors.highlight, size: 18),
+            ),
+            const SizedBox(width: 12),
+            const Text(
+              'الرسائل',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF1A2E35),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        if (_notifications.isEmpty)
+          _MessageCard(
+            message: 'ما كاين حتى رسالة جديدة',
+            icon: Icons.notifications_none,
+          )
+        else
+          ..._notifications
+              .take(4)
+              .map(
+                (item) =>
+                    _MessageCard(message: item.message, icon: Icons.volume_up),
+              ),
+
+        const SizedBox(height: 24),
+
+        // Bouton Accueil
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: ElevatedButton.icon(
+            onPressed: () =>
+                Navigator.popUntil(context, (route) => route.isFirst),
+            icon: Container(
+              width: 22,
+              height: 22,
+              child: Image.asset(
+                'assets/images/home_icon.png',
+                errorBuilder: (context, error, stackTrace) =>
+                    const Icon(Icons.home, size: 20, color: Colors.white),
+              ),
+            ),
+            label: const Text(
+              'الصفحة الرئيسية',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1A7F64),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
 const _titleStyle = TextStyle(
-  color: AppColors.scaffold,
+  color: Color(0xFF1A2E35),
   fontSize: 20,
   fontWeight: FontWeight.w900,
 );
@@ -155,7 +309,7 @@ class _TrackingStep {
   final IconData icon;
   final bool done;
 
-  Color get color => done ? Colors.green : Colors.orange;
+  Color get color => done ? const Color(0xFF4CAF50) : const Color(0xFFE6A017);
 }
 
 class _StepCard extends StatelessWidget {
@@ -171,30 +325,51 @@ class _StepCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: step.color.withValues(alpha: 0.35), width: 2),
+        border: Border.all(color: step.color.withOpacity(0.35), width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 32,
-            backgroundColor: step.color.withValues(alpha: 0.15),
-            child: Icon(step.icon, color: step.color, size: 34),
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              color: step.color.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Icon(step.icon, color: step.color, size: 32),
           ),
           const SizedBox(width: 16),
           Expanded(
             child: Text(
               step.label,
               style: const TextStyle(
-                color: AppColors.scaffold,
-                fontSize: 22,
+                color: Color(0xFF1A2E35),
+                fontSize: 20,
                 fontWeight: FontWeight.w800,
               ),
             ),
           ),
-          Icon(
-            step.done ? Icons.check_circle : Icons.radio_button_unchecked,
-            color: step.done ? Colors.green : Colors.grey,
-            size: 34,
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: step.done
+                  ? Colors.green.withOpacity(0.1)
+                  : Colors.grey.withOpacity(0.1),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              step.done ? Icons.check_circle : Icons.radio_button_unchecked,
+              color: step.done ? const Color(0xFF4CAF50) : Colors.grey,
+              size: 28,
+            ),
           ),
         ],
       ),
@@ -203,9 +378,10 @@ class _StepCard extends StatelessWidget {
 }
 
 class _MessageCard extends StatelessWidget {
-  const _MessageCard({required this.message});
+  const _MessageCard({required this.message, required this.icon});
 
   final String message;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -216,19 +392,60 @@ class _MessageCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFE0EAE3)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          const Icon(Icons.volume_up, color: AppColors.highlight, size: 34),
-          const SizedBox(width: 12),
-          Expanded(child: Text(message)),
-          TextButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Lecture vocale simulee')),
-              );
-            },
-            child: const Text('Ecouter'),
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: AppColors.highlight.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(icon, color: AppColors.highlight, size: 28),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(fontSize: 14, color: Color(0xFF1A2E35)),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.highlight.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: IconButton(
+              icon: Container(
+                width: 20,
+                height: 20,
+                child: Image.asset(
+                  'assets/images/play_icon.png',
+                  errorBuilder: (context, error, stackTrace) => Icon(
+                    Icons.play_arrow,
+                    size: 18,
+                    color: AppColors.highlight,
+                  ),
+                ),
+              ),
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('السماع الصوتي...'),
+                    behavior: SnackBarBehavior.floating,
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),
