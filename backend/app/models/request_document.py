@@ -13,4 +13,9 @@ class RequestDocument(Base):
         Integer,
         ForeignKey("coffre_fort_documents.id", ondelete="CASCADE"),
     )
+    required_document_id = Column(
+        Integer,
+        ForeignKey("required_documents.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     date_association = Column(DateTime, server_default=func.now())

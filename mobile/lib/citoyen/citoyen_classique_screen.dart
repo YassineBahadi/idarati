@@ -28,7 +28,6 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
   CentreAdministratif? _selectedCentre;
   String _selectedHour = '09:00';
   DateTime _selectedDate = DateTime.now().add(const Duration(days: 1));
-  int? _lastAppointmentId;
   int _stepIndex = 0;
   int? _editingAppointmentId;
   int? _editingDemandeId;
@@ -67,7 +66,8 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
           : (demarches.isNotEmpty ? demarches.first : null);
       final centres = await _api.getCentres(typeDemarche: selected?.categorie);
       final rendezVous = await _api.getRendezVous();
-      final selectedCentre = centres.any((item) => item.id == _selectedCentre?.id)
+      final selectedCentre =
+          centres.any((item) => item.id == _selectedCentre?.id)
           ? _selectedCentre
           : (centres.isNotEmpty ? centres.first : null);
       final creneaux = selectedCentre == null
@@ -91,10 +91,12 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
             !_creneaux.any(
               (slot) => slot.heure == _selectedHour && slot.disponible,
             )) {
-          _selectedHour = _creneaux.firstWhere(
-            (slot) => slot.disponible,
-            orElse: () => _creneaux.first,
-          ).heure;
+          _selectedHour = _creneaux
+              .firstWhere(
+                (slot) => slot.disponible,
+                orElse: () => _creneaux.first,
+              )
+              .heure;
         }
         _loading = false;
       });
@@ -152,7 +154,6 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
               date: _selectedDate,
               heure: _selectedHour,
             );
-      _lastAppointmentId = appointment['id'] as int?;
       _editingAppointmentId = null;
       _editingDemandeId = null;
       await _load();
@@ -199,7 +200,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       setState(() {
         _creneaux = slots;
         if (slots.isNotEmpty &&
-            !slots.any((slot) => slot.heure == _selectedHour && slot.disponible)) {
+            !slots.any(
+              (slot) => slot.heure == _selectedHour && slot.disponible,
+            )) {
           _selectedHour = slots
               .firstWhere((slot) => slot.disponible, orElse: () => slots.first)
               .heure;
@@ -236,19 +239,115 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
     }
     setState(() => _uploadingDocument = true);
     try {
-      await _api.uploaderDocument(
+      final document = await _api.uploaderDocument(
         path: file.path!,
         fileName: file.name,
         categorie: _selectedDemarche?.categorie ?? 'general',
       );
       await _load();
       _showSnack('Document uploade dans le coffre');
+      if (!mounted) return;
+      await _showPostUploadActions(document);
     } on FormatException catch (error) {
       _showSnack(error.message);
     } catch (_) {
       _showSnack('Upload impossible: backend indisponible');
     } finally {
       if (mounted) setState(() => _uploadingDocument = false);
+    }
+  }
+
+  Future<void> _showPostUploadActions(CoffreDocument document) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(document.nom, style: _titleStyle),
+              const SizedBox(height: 8),
+              const Text('Que souhaitez-vous faire avec ce document ?'),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const Icon(Icons.link),
+                title: const Text('Lier a une demande existante'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _chooseRequestForDocument(document);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.add_circle_outline),
+                title: const Text('Creer une nouvelle demande'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _createRequestFromDocument(document);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _chooseRequestForDocument(CoffreDocument document) async {
+    final modifiables = _demandes
+        .where(
+          (item) =>
+              item.statut == 'CREEE' ||
+              item.statut == 'DOCUMENTS_EN_ATTENTE' ||
+              item.statut == 'EN_ATTENTE',
+        )
+        .toList();
+    if (modifiables.isEmpty) {
+      _showSnack('Aucune demande modifiable');
+      return;
+    }
+    final selected = await showModalBottomSheet<DemandeCitoyen>(
+      context: context,
+      builder: (context) => ListView(
+        padding: const EdgeInsets.all(20),
+        shrinkWrap: true,
+        children: [
+          const Text('Choisir une demande', style: _titleStyle),
+          const SizedBox(height: 12),
+          ...modifiables.map(
+            (demande) => ListTile(
+              leading: const Icon(Icons.assignment_outlined),
+              title: Text(demande.numeroDossier),
+              subtitle: Text(
+                'Documents: ${demande.completion['provided'] ?? 0}/${demande.completion['total'] ?? demande.checklist.length}',
+              ),
+              onTap: () => Navigator.pop(context, demande),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (selected == null) return;
+    await _attachDocumentToRequest(document, selected);
+  }
+
+  Future<void> _createRequestFromDocument(CoffreDocument document) async {
+    final demarche = _selectedDemarche;
+    if (demarche == null) {
+      _showSnack('Choisissez une demarche avant de creer une demande');
+      return;
+    }
+    try {
+      final created = await _api.creerDemande(
+        demarcheId: demarche.id,
+        centreId: _selectedCentre?.id,
+        documents: [document.id],
+      );
+      await _load();
+      _showSnack('Demande ${created['numero_dossier'] ?? ''} creee');
+    } catch (_) {
+      _showSnack('Creation de demande impossible avec ce document');
     }
   }
 
@@ -267,11 +366,34 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       return;
     }
     final demande = _demandes.first;
+    await _attachDocumentToRequest(document, demande);
+  }
+
+  Future<void> _attachDocumentToRequest(
+    CoffreDocument document,
+    DemandeCitoyen demande,
+  ) async {
     try {
-      await _api.associerDocument(demandeId: demande.id, documentId: document.id);
+      await _api.associerDocument(
+        demandeId: demande.id,
+        documentId: document.id,
+      );
+      await _load();
       _showSnack('${document.nom} associe au dossier ${demande.numeroDossier}');
     } catch (_) {
-      _showSnack('Association impossible pour le moment');
+      _showSnack(
+        'Association impossible: type non requis ou dossier verrouille',
+      );
+    }
+  }
+
+  Future<void> _submitRequest(DemandeCitoyen demande) async {
+    try {
+      await _api.soumettreDemande(demande.id);
+      await _load();
+      _showSnack('Demande transmise au dashboard admin');
+    } catch (_) {
+      _showSnack('La demande est encore incomplete');
     }
   }
 
@@ -371,7 +493,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
   }
 
   void _showSnack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _logout() {
@@ -386,11 +510,15 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
   Future<void> _showProfileEditor() async {
     final user = AuthSession.user ?? {};
     final nomController = TextEditingController(text: '${user['nom'] ?? ''}');
-    final prenomController =
-        TextEditingController(text: '${user['prenom'] ?? ''}');
-    final emailController = TextEditingController(text: '${user['email'] ?? ''}');
-    final telephoneController =
-        TextEditingController(text: '${user['telephone'] ?? ''}');
+    final prenomController = TextEditingController(
+      text: '${user['prenom'] ?? ''}',
+    );
+    final emailController = TextEditingController(
+      text: '${user['email'] ?? ''}',
+    );
+    final telephoneController = TextEditingController(
+      text: '${user['telephone'] ?? ''}',
+    );
     final cinController = TextEditingController(text: '${user['cin'] ?? ''}');
     var saving = false;
 
@@ -454,7 +582,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.save_outlined),
                         label: const Text('Enregistrer'),
@@ -496,8 +626,14 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _dialogLine('Numero de dossier', appointment.numeroDossier ?? '-'),
-              _dialogLine('Date et heure', '${appointment.date} a ${appointment.heure}'),
+              _dialogLine(
+                'Numero de dossier',
+                appointment.numeroDossier ?? '-',
+              ),
+              _dialogLine(
+                'Date et heure',
+                '${appointment.date} a ${appointment.heure}',
+              ),
               _dialogLine('Agence', center?.nom ?? '-'),
               _dialogLine('Adresse', center?.adresse ?? '-'),
               const SizedBox(height: 10),
@@ -575,7 +711,10 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
                     color: const Color(0xFFFFF3E1),
                     child: Text(
                       _error!,
-                      style: const TextStyle(color: Color(0xFF7A5A17), fontSize: 12),
+                      style: const TextStyle(
+                        color: Color(0xFF7A5A17),
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 Expanded(child: _buildSelectedTab()),
@@ -587,11 +726,26 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
         selectedIndex: _tab,
         onDestinationSelected: (value) => setState(() => _tab = value),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Accueil'),
-          NavigationDestination(icon: Icon(Icons.description_outlined), label: 'Demarches'),
-          NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'RDV'),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), label: 'Coffre'),
-          NavigationDestination(icon: Icon(Icons.notifications_outlined), label: 'Suivi'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            label: 'Accueil',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.description_outlined),
+            label: 'Demarches',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calendar_month_outlined),
+            label: 'RDV',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.folder_outlined),
+            label: 'Coffre',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.notifications_outlined),
+            label: 'Suivi',
+          ),
         ],
       ),
     );
@@ -662,7 +816,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
         _emptyAware(
           title: 'Dernieres notifications',
           isEmpty: _notifications.isEmpty,
-          child: Column(children: _notifications.take(2).map(_notificationTile).toList()),
+          child: Column(
+            children: _notifications.take(2).map(_notificationTile).toList(),
+          ),
         ),
       ],
     );
@@ -713,11 +869,15 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
                       _checkedDocs.clear();
                       _stepIndex = 0;
                     });
-                    final centres = await _api.getCentres(typeDemarche: item.categorie).catchError((_) => <CentreAdministratif>[]);
+                    final centres = await _api
+                        .getCentres(typeDemarche: item.categorie)
+                        .catchError((_) => <CentreAdministratif>[]);
                     if (mounted) {
                       setState(() {
                         _centres = centres;
-                        _selectedCentre = centres.isNotEmpty ? centres.first : null;
+                        _selectedCentre = centres.isNotEmpty
+                            ? centres.first
+                            : null;
                       });
                     }
                   },
@@ -732,8 +892,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
 
   Widget _demarcheDetail(Demarche demarche) {
     final stepCount = demarche.etapes.length;
-    final safeStepIndex =
-        stepCount == 0 ? 0 : _stepIndex.clamp(0, stepCount - 1).toInt();
+    final safeStepIndex = stepCount == 0
+        ? 0
+        : _stepIndex.clamp(0, stepCount - 1).toInt();
     final currentStep = stepCount == 0 ? null : demarche.etapes[safeStepIndex];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -760,7 +921,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
             value: _checkedDocs.contains(doc),
             onChanged: (checked) {
               setState(() {
-                checked == true ? _checkedDocs.add(doc) : _checkedDocs.remove(doc);
+                checked == true
+                    ? _checkedDocs.add(doc)
+                    : _checkedDocs.remove(doc);
               });
             },
             title: Text(doc),
@@ -768,7 +931,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
             tileColor: Colors.white,
             activeColor: AppColors.backgroundTop,
             checkColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         ),
         const SizedBox(height: 14),
@@ -863,7 +1028,10 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
-        Text('Choisir un centre ${_selectedDemarche?.categorie ?? ''}', style: _titleStyle),
+        Text(
+          'Choisir un centre ${_selectedDemarche?.categorie ?? ''}',
+          style: _titleStyle,
+        ),
         const SizedBox(height: 10),
         TextField(
           onChanged: (value) => setState(() => _agencyQuery = value),
@@ -898,7 +1066,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
         const SizedBox(height: 16),
         Row(
           children: [
-            const Expanded(child: Text('Creneaux disponibles', style: _titleStyle)),
+            const Expanded(
+              child: Text('Creneaux disponibles', style: _titleStyle),
+            ),
             TextButton.icon(
               onPressed: _pickDate,
               icon: const Icon(Icons.calendar_month),
@@ -940,8 +1110,14 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
             children: [
               const Text('Recapitulatif', style: _titleStyle),
               const SizedBox(height: 8),
-              Text('Citoyen: ${AuthSession.user?['prenom'] ?? ''} ${AuthSession.user?['nom'] ?? ''}', style: _bodyStyle),
-              Text('Demarche: ${_selectedDemarche?.nom ?? '-'}', style: _bodyStyle),
+              Text(
+                'Citoyen: ${AuthSession.user?['prenom'] ?? ''} ${AuthSession.user?['nom'] ?? ''}',
+                style: _bodyStyle,
+              ),
+              Text(
+                'Demarche: ${_selectedDemarche?.nom ?? '-'}',
+                style: _bodyStyle,
+              ),
               Text('Agence: ${centre?.nom ?? '-'}', style: _bodyStyle),
               Text('Adresse: ${centre?.adresse ?? '-'}', style: _bodyStyle),
               Text(
@@ -955,7 +1131,11 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
         ElevatedButton.icon(
           onPressed: _reserveAppointment,
           icon: const Icon(Icons.calendar_month),
-          label: Text(_editingAppointmentId == null ? 'Reserver le rendez-vous' : 'Enregistrer la modification'),
+          label: Text(
+            _editingAppointmentId == null
+                ? 'Reserver le rendez-vous'
+                : 'Enregistrer la modification',
+          ),
         ),
         if (_editingAppointmentId != null)
           TextButton.icon(
@@ -988,11 +1168,7 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       ),
       child: Stack(
         children: [
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _MapGridPainter(),
-            ),
-          ),
+          Positioned.fill(child: CustomPaint(painter: _MapGridPainter())),
           for (final center in centres)
             Positioned(
               left: _markerLeft(center),
@@ -1050,7 +1226,10 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(appointment.numeroDossier ?? 'Dossier en cours', style: _titleStyle),
+          Text(
+            appointment.numeroDossier ?? 'Dossier en cours',
+            style: _titleStyle,
+          ),
           const SizedBox(height: 6),
           Text('${appointment.date} a ${appointment.heure}', style: _bodyStyle),
           Text(appointment.centre?.nom ?? '-', style: _bodyStyle),
@@ -1097,7 +1276,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       children: [
         Row(
           children: [
-            const Expanded(child: Text('Coffre-fort numerique', style: _titleStyle)),
+            const Expanded(
+              child: Text('Coffre-fort numerique', style: _titleStyle),
+            ),
             IconButton.filled(
               onPressed: _uploadingDocument ? null : _addDocument,
               icon: _uploadingDocument
@@ -1165,7 +1346,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.upload_file),
-          label: Text(_uploadingDocument ? 'Upload en cours...' : 'Uploader un document'),
+          label: Text(
+            _uploadingDocument ? 'Upload en cours...' : 'Uploader un document',
+          ),
         ),
       ],
     );
@@ -1187,6 +1370,18 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
                 children: [
                   Text(demande.numeroDossier, style: _titleStyle),
                   Text('Statut: ${demande.statut}'),
+                  if (demande.completion.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: (demande.completion['progress'] as num? ?? 0)
+                          .toDouble(),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Completude: ${demande.completion['provided'] ?? 0}/${demande.completion['total'] ?? 0} documents',
+                      style: _subtitleStyle,
+                    ),
+                  ],
                   if (demande.retraitMode != null)
                     Text(
                       'Choix: ${demande.retraitMode} ${demande.statutLivraison ?? ''}',
@@ -1210,7 +1405,12 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
                       ),
                     ),
                   ],
-                  ...demande.historique.map((step) => _infoLine(Icons.check_circle_outline, '${step['date']} - ${step['label']}')),
+                  ...demande.historique.map(
+                    (step) => _infoLine(
+                      Icons.check_circle_outline,
+                      '${step['date']} - ${step['label']}',
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
@@ -1220,6 +1420,13 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
                         onPressed: () => _downloadPdf(demande),
                         icon: const Icon(Icons.picture_as_pdf_outlined),
                         label: const Text('Telecharger PDF'),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: demande.completion['complete'] == true
+                            ? () => _submitRequest(demande)
+                            : null,
+                        icon: const Icon(Icons.send_outlined),
+                        label: const Text('Soumettre'),
                       ),
                       if (_isDocumentAvailable(demande))
                         ElevatedButton.icon(
@@ -1270,7 +1477,10 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.12),
                   borderRadius: BorderRadius.circular(999),
@@ -1308,7 +1518,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
   Widget _notificationTile(NotificationCitoyen notification) {
     return ListTile(
       tileColor: Colors.white,
-      leading: Icon(notification.lu ? Icons.notifications_none : Icons.notifications_active),
+      leading: Icon(
+        notification.lu ? Icons.notifications_none : Icons.notifications_active,
+      ),
       title: Text(notification.message),
       subtitle: Text(
         [
@@ -1343,7 +1555,11 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
     );
   }
 
-  Widget _emptyAware({required String title, required bool isEmpty, required Widget child}) {
+  Widget _emptyAware({
+    required String title,
+    required bool isEmpty,
+    required Widget child,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1355,7 +1571,11 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
   }
 
   Widget _emptyCard(String message) {
-    return _card(child: Center(child: Text(message, style: const TextStyle(color: Color(0xFF6A7B70)))));
+    return _card(
+      child: Center(
+        child: Text(message, style: const TextStyle(color: Color(0xFF6A7B70))),
+      ),
+    );
   }
 
   Widget _card({required Widget child, Color color = Colors.white}) {
@@ -1453,7 +1673,11 @@ class _MapGridPainter extends CustomPainter {
 }
 
 class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.title, required this.icon, required this.onTap});
+  const _ActionTile({
+    required this.title,
+    required this.icon,
+    required this.onTap,
+  });
 
   final String title;
   final IconData icon;

@@ -1,216 +1,190 @@
-import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
-import '../widgets/feature_card.dart';
+import 'dart:convert';
+import 'dart:io';
 
-class DashboardScreen extends StatelessWidget {
+import 'package:flutter/material.dart';
+
+import '../auth/auth_session.dart';
+import '../theme/app_theme.dart';
+
+class DashboardScreen extends StatefulWidget {
   static const routeName = '/dashboard';
 
   const DashboardScreen({super.key});
 
   @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+  final _baseUrl = 'http://10.0.2.2:8015';
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _requests = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final request = await _client.getUrl(
+        Uri.parse('$_baseUrl/admin/requests'),
+      );
+      final token = AuthSession.token;
+      if (token != null) {
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      final response = await request.close();
+      final body = await utf8.decoder.bind(response).join();
+      if (response.statusCode >= 400) {
+        throw HttpException(body);
+      }
+      final decoded = jsonDecode(body) as List;
+      if (!mounted) return;
+      setState(() {
+        _requests = decoded.cast<Map<String, dynamic>>();
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Dashboard admin indisponible ou acces refuse';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _updateStatus(int requestId, String status) async {
+    try {
+      final request = await _client.putUrl(
+        Uri.parse('$_baseUrl/admin/requests/$requestId/status'),
+      );
+      final token = AuthSession.token;
+      if (token != null) {
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode({'statut': status}));
+      final response = await request.close();
+      if (response.statusCode >= 400) {
+        throw HttpException(await utf8.decoder.bind(response).join());
+      }
+      await _load();
+      _showSnack('Statut mis a jour');
+    } catch (_) {
+      _showSnack('Modification impossible');
+    }
+  }
+
+  void _showSnack(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.scaffold,
-      body: Stack(
-        children: [
-          _BackgroundLayer(),
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'IDARATI',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white24,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Row(
-                          children: const [
-                            Icon(Icons.person, color: Colors.white, size: 18),
-                            SizedBox(width: 8),
-                            Icon(
-                              Icons.more_vert,
-                              color: Colors.white,
-                              size: 18,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 26),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 30,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color.fromARGB(240, 25, 79, 59),
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 86,
-                          height: 86,
-                          decoration: BoxDecoration(
-                            color: AppColors.highlight,
-                            borderRadius: BorderRadius.circular(26),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color.fromARGB(64, 0, 0, 0),
-                                blurRadius: 14,
-                                offset: Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.person,
-                            color: Colors.white,
-                            size: 40,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        const Text(
-                          'Karim Benali',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Bienvenue à bord! 👋',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  const Text(
-                    'Services disponibles',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const FeatureCard(
-                    icon: Icons.description,
-                    title: 'Démarches simplifiées',
-                    subtitle: 'CIN, passeport, permis...',
-                  ),
-                  const SizedBox(height: 16),
-                  const FeatureCard(
-                    icon: Icons.mic,
-                    title: 'Assistant vocal en darija',
-                    subtitle: 'Parlez, on comprend',
-                  ),
-                  const SizedBox(height: 16),
-                  const FeatureCard(
-                    icon: Icons.location_on,
-                    title: 'Géolocalisation',
-                    subtitle: 'Agences les plus proches',
-                  ),
-                  const SizedBox(height: 16),
-                  const FeatureCard(
-                    icon: Icons.notifications_active,
-                    title: 'Notifications',
-                    subtitle: 'Suivez l\'état de vos demandes',
-                  ),
-                  const SizedBox(height: 28),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                      },
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Se déconnecter'),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
-              ),
-            ),
-          ),
+      appBar: AppBar(
+        title: const Text('Dashboard admin'),
+        backgroundColor: AppColors.backgroundTop,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
         ],
       ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? Center(
+              child: Text(_error!, style: const TextStyle(color: Colors.white)),
+            )
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  '${_requests.length} demandes soumises',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ..._requests.map(_requestCard),
+              ],
+            ),
     );
   }
-}
 
-class _BackgroundLayer extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [AppColors.backgroundTop, AppColors.backgroundBottom],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+  Widget _requestCard(Map<String, dynamic> request) {
+    final completion = Map<String, dynamic>.from(request['completion'] ?? {});
+    final documents = List<Map<String, dynamic>>.from(
+      request['documents'] ?? [],
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              request['numero_dossier'] as String? ??
+                  'Demande #${request['id']}',
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+            ),
+            const SizedBox(height: 6),
+            Text('Citoyen: ${request['citoyen_id']}'),
+            Text('Statut: ${request['statut']}'),
+            Text(
+              'Completude: ${completion['provided'] ?? 0}/${completion['total'] ?? 0}',
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Documents fournis',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            if (documents.isEmpty)
+              const Text('Aucun document lie')
+            else
+              ...documents.map(
+                (document) => ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.insert_drive_file_outlined),
+                  title: Text(document['nom'] as String? ?? ''),
+                  subtitle: Text(
+                    document['required_document'] as String? ?? 'Non type',
+                  ),
+                ),
+              ),
+            Wrap(
+              spacing: 8,
+              children: [
+                _statusButton(request['id'] as int, 'EN_TRAITEMENT'),
+                _statusButton(request['id'] as int, 'PRETE'),
+                _statusButton(request['id'] as int, 'TERMINEE'),
+                _statusButton(request['id'] as int, 'REFUSEE'),
+              ],
+            ),
+          ],
         ),
       ),
-      child: Stack(
-        children: [
-          Positioned(
-            top: -80,
-            left: -60,
-            child: _BackgroundCircle(size: 180, color: Colors.white24),
-          ),
-          Positioned(
-            top: 120,
-            right: -40,
-            child: _BackgroundCircle(size: 120, color: Colors.white12),
-          ),
-          Positioned(
-            bottom: -90,
-            left: -40,
-            child: _BackgroundCircle(size: 170, color: Colors.white10),
-          ),
-        ],
-      ),
     );
   }
-}
 
-class _BackgroundCircle extends StatelessWidget {
-  final double size;
-  final Color color;
-
-  const _BackgroundCircle({required this.size, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+  Widget _statusButton(int requestId, String status) {
+    return OutlinedButton(
+      onPressed: () => _updateStatus(requestId, status),
+      child: Text(status),
     );
   }
 }

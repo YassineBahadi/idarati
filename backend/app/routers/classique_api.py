@@ -60,10 +60,30 @@ class DeliveryChoice(BaseModel):
     adresse_livraison: Optional[str] = None
 
 
+class AdminStatusUpdate(BaseModel):
+    statut: str
+    commentaire: Optional[str] = None
+
+
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
 ALLOWED_CONTENT_TYPES = {"application/pdf", "image/jpeg", "image/png"}
+MODIFIABLE_REQUEST_STATUSES = {
+    StatutDemande.CREEE,
+    StatutDemande.DOCUMENTS_EN_ATTENTE,
+    StatutDemande.EN_ATTENTE,
+}
+DOCUMENT_CATEGORY_ALIASES = {
+    "cin": {"cin", "cnie", "carte nationale", "carte d'identite", "identite"},
+    "permis": {"permis", "permis de conduire"},
+    "passeport": {"passeport", "passport"},
+    "acte_naissance": {"acte de naissance", "naissance"},
+    "certificat_residence": {"certificat de residence", "residence", "domicile"},
+    "photo_identite": {"photo", "photo d'identite", "identite photo"},
+    "certificat_medical": {"certificat medical", "medical"},
+    "timbre_fiscal": {"timbre", "timbre fiscal"},
+}
 
 
 protected = [Depends(get_current_user)]
@@ -74,6 +94,7 @@ appointments_router = APIRouter(prefix="/appointments", tags=["Rendez-vous"], de
 centers_router = APIRouter(prefix="/centers", tags=["Centres administratifs"], dependencies=protected)
 documents_router = APIRouter(prefix="/documents", tags=["Documents"], dependencies=protected)
 notifications_router = APIRouter(prefix="/notifications", tags=["Notifications"], dependencies=protected)
+admin_router = APIRouter(prefix="/admin", tags=["Admin"])
 
 
 def notify_user(
@@ -88,6 +109,156 @@ def notify_user(
         f"[notification:{type_}] user={user_id} sms_sent={sms} "
         f"email_sent={email} message={message}"
     )
+
+
+def _normalise_text(value: str | None) -> str:
+    return (value or "").lower().replace("é", "e").replace("è", "e").replace("ê", "e").replace("à", "a").replace("ô", "o").strip()
+
+
+def _category_matches_required(category: str | None, required_name: str) -> bool:
+    category_key = _normalise_text(category)
+    required_key = _normalise_text(required_name)
+    if not category_key or not required_key:
+        return False
+    if category_key in required_key or required_key in category_key:
+        return True
+    aliases = DOCUMENT_CATEGORY_ALIASES.get(category_key, {category_key})
+    return any(alias in required_key for alias in aliases)
+
+
+def _required_documents(db, demarche_id: int) -> list[RequiredDocument]:
+    return (
+        db.query(RequiredDocument)
+        .filter(RequiredDocument.demarche_id == demarche_id)
+        .order_by(RequiredDocument.ordre)
+        .all()
+    )
+
+
+def _request_links(db, demande_id: int) -> list[RequestDocument]:
+    return (
+        db.query(RequestDocument)
+        .filter(RequestDocument.demande_id == demande_id)
+        .order_by(RequestDocument.id)
+        .all()
+    )
+
+
+def _completion_payload(request: Demande, db) -> dict:
+    required = _required_documents(db, request.demarche_id)
+    links = _request_links(db, request.id)
+    linked_by_required = {link.required_document_id: link for link in links if link.required_document_id}
+    rows = []
+    for required_doc in required:
+        link = linked_by_required.get(required_doc.id)
+        document = None
+        if link:
+            document = (
+                db.query(CoffreFortDocument)
+                .filter(CoffreFortDocument.id == link.document_id)
+                .first()
+            )
+        rows.append(
+            {
+                "required_document_id": required_doc.id,
+                "nom": required_doc.nom,
+                "fourni": document is not None,
+                "document": {
+                    "id": document.id,
+                    "nom": document.nom,
+                    "categorie": document.categorie,
+                    "url": f"/documents/{document.id}/download" if document.url else None,
+                }
+                if document
+                else None,
+            }
+        )
+    total = len(rows)
+    provided = sum(1 for item in rows if item["fourni"])
+    return {
+        "request_id": request.id,
+        "complete": total > 0 and provided == total,
+        "provided": provided,
+        "missing": total - provided,
+        "total": total,
+        "progress": 1 if total == 0 else provided / total,
+        "documents": rows,
+    }
+
+
+def _sync_request_completion(request: Demande, db) -> dict:
+    completion = _completion_payload(request, db)
+    if completion["complete"]:
+        if request.statut in {
+            StatutDemande.CREEE,
+            StatutDemande.DOCUMENTS_EN_ATTENTE,
+        }:
+            request.statut = StatutDemande.EN_ATTENTE
+    elif request.statut in {StatutDemande.CREEE, StatutDemande.EN_ATTENTE}:
+        request.statut = StatutDemande.DOCUMENTS_EN_ATTENTE
+    for item in completion["documents"]:
+        checklist = (
+            db.query(ChecklistItem)
+            .filter(ChecklistItem.demande_id == request.id, ChecklistItem.nom == item["nom"])
+            .first()
+        )
+        if checklist:
+            checklist.checked = item["fourni"]
+    return completion
+
+
+def _auto_match_required_document(
+    request: Demande,
+    document: CoffreFortDocument,
+    db,
+) -> RequiredDocument | None:
+    required = _required_documents(db, request.demarche_id)
+    used_ids = {
+        link.required_document_id
+        for link in _request_links(db, request.id)
+        if link.required_document_id
+    }
+    for required_doc in required:
+        if required_doc.id in used_ids:
+            continue
+        if _category_matches_required(document.categorie, required_doc.nom) or _category_matches_required(document.nom, required_doc.nom):
+            return required_doc
+    return None
+
+
+def _get_owned_request(request_id: int, current_user: User, db) -> Demande:
+    request = (
+        db.query(Demande)
+        .filter(Demande.id == request_id, Demande.citoyen_id == current_user.id)
+        .first()
+    )
+    if request is None:
+        raise HTTPException(status_code=404, detail="Demande introuvable")
+    return request
+
+
+def _get_owned_document(document_id: int, current_user: User, db) -> CoffreFortDocument:
+    coffre = db.query(CoffreFort).filter(CoffreFort.citoyen_id == current_user.id).first()
+    if coffre is None:
+        raise HTTPException(status_code=404, detail="Document introuvable")
+    document = (
+        db.query(CoffreFortDocument)
+        .filter(
+            CoffreFortDocument.id == document_id,
+            CoffreFortDocument.coffre_fort_id == coffre.id,
+        )
+        .first()
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document introuvable")
+    return document
+
+
+def _require_admin(current_user: User = Depends(get_current_user)) -> User:
+    role = current_user.role.value if current_user.role else ""
+    if role not in {"ADMIN_METIER", "ADMIN_GLOBAL"}:
+        raise HTTPException(status_code=403, detail="Acces admin requis")
+    return current_user
     db.add(
         Notification(
             user_id=user_id,
@@ -160,6 +331,32 @@ def request_to_dict(request: Demande, db) -> dict:
         .order_by(ChecklistItem.id)
         .all()
     )
+    linked_documents = []
+    for link in _request_links(db, request.id):
+        document = (
+            db.query(CoffreFortDocument)
+            .filter(CoffreFortDocument.id == link.document_id)
+            .first()
+        )
+        required_doc = None
+        if link.required_document_id:
+            required_doc = (
+                db.query(RequiredDocument)
+                .filter(RequiredDocument.id == link.required_document_id)
+                .first()
+            )
+        if document:
+            linked_documents.append(
+                {
+                    "id": document.id,
+                    "nom": document.nom,
+                    "categorie": document.categorie,
+                    "required_document_id": link.required_document_id,
+                    "required_document": required_doc.nom if required_doc else None,
+                    "url": f"/documents/{document.id}/download" if document.url else None,
+                }
+            )
+    completion = _completion_payload(request, db)
     return {
         "id": request.id,
         "numero_dossier": request.numero_dossier,
@@ -181,6 +378,8 @@ def request_to_dict(request: Demande, db) -> dict:
             {"id": item.id, "nom": item.nom, "checked": item.checked}
             for item in checklist
         ],
+        "documents": linked_documents,
+        "completion": completion,
         "retrait_mode": request.retrait_mode,
         "adresse_livraison": request.adresse_livraison,
         "statut_livraison": request.statut_livraison,
@@ -296,7 +495,7 @@ def create_request(
         citoyen_id=current_user.id,
         demarche_id=payload.demarche_id,
         centre_id=payload.centre_id,
-        statut=StatutDemande.EN_ATTENTE,
+        statut=StatutDemande.CREEE,
     )
     db.add(request)
     db.flush()
@@ -304,7 +503,7 @@ def create_request(
     db.add(
         RequestStatusHistory(
             demande_id=request.id,
-            statut=StatutDemande.EN_ATTENTE.value,
+            statut=StatutDemande.CREEE.value,
             label="Demande creee",
         )
     )
@@ -316,10 +515,48 @@ def create_request(
     )
     for document in required_documents:
         db.add(ChecklistItem(demande_id=request.id, nom=document.nom, checked=False))
+    coffre = db.query(CoffreFort).filter(CoffreFort.citoyen_id == current_user.id).first()
+    if coffre:
+        for document_id in payload.documents:
+            document = (
+                db.query(CoffreFortDocument)
+                .filter(
+                    CoffreFortDocument.id == document_id,
+                    CoffreFortDocument.coffre_fort_id == coffre.id,
+                )
+                .first()
+            )
+            if document is None:
+                continue
+            required_doc = _auto_match_required_document(request, document, db)
+            if required_doc:
+                db.add(
+                    RequestDocument(
+                        demande_id=request.id,
+                        document_id=document.id,
+                        required_document_id=required_doc.id,
+                    )
+                )
+    completion = _sync_request_completion(request, db)
+    db.add(
+        RequestStatusHistory(
+            demande_id=request.id,
+            statut=request.statut.value,
+            label=(
+                "Documents complets"
+                if completion["complete"]
+                else "Documents en attente"
+            ),
+        )
+    )
     notify_user(
         db,
         current_user.id,
-        f"Votre demande {request.numero_dossier} a ete creee.",
+        (
+            f"Votre demande {request.numero_dossier} est complete et prete a soumettre."
+            if completion["complete"]
+            else f"Votre demande {request.numero_dossier} a ete creee. Ajoutez les documents manquants."
+        ),
         "DEMANDE",
         email=True,
     )
@@ -358,6 +595,64 @@ def request_detail(
 @requests_router.get("/{request_id}/history")
 def request_history(request_id: int, current_user: User = Depends(get_current_user), db=Depends(get_db)):
     return request_detail(request_id, current_user, db)["historique"]
+
+
+@requests_router.get("/{request_id}/required-documents")
+def request_required_documents(
+    request_id: int,
+    current_user: User = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    request = _get_owned_request(request_id, current_user, db)
+    return _completion_payload(request, db)["documents"]
+
+
+@requests_router.get("/{request_id}/completion")
+def request_completion(
+    request_id: int,
+    current_user: User = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    request = _get_owned_request(request_id, current_user, db)
+    completion = _sync_request_completion(request, db)
+    db.commit()
+    return completion
+
+
+@requests_router.post("/{request_id}/submit")
+def request_submit(
+    request_id: int,
+    current_user: User = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    request = _get_owned_request(request_id, current_user, db)
+    completion = _sync_request_completion(request, db)
+    if not completion["complete"]:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Demande incomplete",
+                "completion": completion,
+            },
+        )
+    request.statut = StatutDemande.EN_ATTENTE
+    db.add(
+        RequestStatusHistory(
+            demande_id=request.id,
+            statut=StatutDemande.EN_ATTENTE.value,
+            label="Demande soumise au dashboard admin",
+        )
+    )
+    notify_user(
+        db,
+        current_user.id,
+        f"Votre demande {request.numero_dossier} a ete soumise a l'administration.",
+        "DEMANDE",
+        email=True,
+    )
+    db.commit()
+    db.refresh(request)
+    return request_to_dict(request, db)
 
 
 @requests_router.put("/{request_id}/status")
@@ -554,13 +849,16 @@ def request_document(
     current_user: User = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    request_detail(request_id, current_user, db)
-    coffre = db.query(CoffreFort).filter(CoffreFort.citoyen_id == current_user.id).first()
-    if coffre is None:
-        raise HTTPException(status_code=404, detail="Coffre introuvable")
-    document = db.query(CoffreFortDocument).filter(CoffreFortDocument.id == document_id, CoffreFortDocument.coffre_fort_id == coffre.id).first()
-    if document is None:
-        raise HTTPException(status_code=404, detail="Document introuvable")
+    request = _get_owned_request(request_id, current_user, db)
+    if request.statut not in MODIFIABLE_REQUEST_STATUSES:
+        raise HTTPException(status_code=409, detail="Demande non modifiable")
+    document = _get_owned_document(document_id, current_user, db)
+    required_doc = _auto_match_required_document(request, document, db)
+    if required_doc is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Ce document ne correspond a aucun document requis manquant",
+        )
     exists = (
         db.query(RequestDocument)
         .filter(
@@ -570,16 +868,63 @@ def request_document(
         .first()
     )
     if exists is None:
-        db.add(RequestDocument(demande_id=request_id, document_id=document_id))
+        db.add(
+            RequestDocument(
+                demande_id=request_id,
+                document_id=document_id,
+                required_document_id=required_doc.id,
+            )
+        )
+        completion = _sync_request_completion(request, db)
         notify_user(
             db,
             current_user.id,
-            f"Document {document.nom} associe a votre demande.",
+            (
+                f"Document {document.nom} associe. Votre demande est complete."
+                if completion["complete"]
+                else f"Document {document.nom} associe a votre demande."
+            ),
             "DOCUMENT",
             email=True,
         )
         db.commit()
-    return {"message": "Document associe", "request_id": request_id, "document_id": document_id}
+    db.refresh(request)
+    return request_to_dict(request, db)
+
+
+@requests_router.delete("/{request_id}/documents/{document_id}")
+def request_document_remove(
+    request_id: int,
+    document_id: int,
+    current_user: User = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    request = _get_owned_request(request_id, current_user, db)
+    if request.statut not in MODIFIABLE_REQUEST_STATUSES:
+        raise HTTPException(status_code=409, detail="Demande non modifiable")
+    _get_owned_document(document_id, current_user, db)
+    link = (
+        db.query(RequestDocument)
+        .filter(
+            RequestDocument.demande_id == request_id,
+            RequestDocument.document_id == document_id,
+        )
+        .first()
+    )
+    if link is None:
+        raise HTTPException(status_code=404, detail="Association introuvable")
+    db.delete(link)
+    _sync_request_completion(request, db)
+    notify_user(
+        db,
+        current_user.id,
+        f"Document retire de la demande {request.numero_dossier}.",
+        "DOCUMENT",
+        email=True,
+    )
+    db.commit()
+    db.refresh(request)
+    return request_to_dict(request, db)
 
 
 @appointments_router.get("/slots")
@@ -824,6 +1169,17 @@ async def document_upload(
         raise HTTPException(status_code=422, detail="Format non accepte")
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=422, detail="Type de fichier non accepte")
+    duplicate = (
+        db.query(CoffreFortDocument)
+        .filter(
+            CoffreFortDocument.coffre_fort_id == coffre.id,
+            CoffreFortDocument.nom == (file.filename or "Document"),
+            CoffreFortDocument.categorie == categorie,
+        )
+        .first()
+    )
+    if duplicate:
+        raise HTTPException(status_code=409, detail="Document deja existant")
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     stored_name = f"{current_user.id}-{uuid4().hex}{suffix}"
     target = UPLOAD_DIR / stored_name
@@ -872,13 +1228,30 @@ def documents(current_user: User = Depends(get_current_user), db=Depends(get_db)
     ]
 
 
+@documents_router.get("/{document_id}")
+def document_detail(document_id: int, current_user: User = Depends(get_current_user), db=Depends(get_db)):
+    document = _get_owned_document(document_id, current_user, db)
+    linked_requests = (
+        db.query(RequestDocument)
+        .filter(RequestDocument.document_id == document.id)
+        .all()
+    )
+    return {
+        "id": document.id,
+        "nom": document.nom,
+        "type": document.type,
+        "url": f"/documents/{document.id}/download" if document.url else None,
+        "taille": document.taille,
+        "categorie": document.categorie,
+        "date_upload": document.date_upload.isoformat() if document.date_upload else None,
+        "linked_requests": [link.demande_id for link in linked_requests],
+    }
+
+
 @documents_router.get("/{document_id}/download")
 def document_download(document_id: int, current_user: User = Depends(get_current_user), db=Depends(get_db)):
-    coffre = db.query(CoffreFort).filter(CoffreFort.citoyen_id == current_user.id).first()
-    if coffre is None:
-        raise HTTPException(status_code=404, detail="Document introuvable")
-    document = db.query(CoffreFortDocument).filter(CoffreFortDocument.id == document_id, CoffreFortDocument.coffre_fort_id == coffre.id).first()
-    if document is None or not document.url:
+    document = _get_owned_document(document_id, current_user, db)
+    if not document.url:
         raise HTTPException(status_code=404, detail="Document introuvable")
     path = Path(document.url)
     if not path.exists():
@@ -894,6 +1267,15 @@ def document_delete(document_id: int, current_user: User = Depends(get_current_u
     document = db.query(CoffreFortDocument).filter(CoffreFortDocument.id == document_id, CoffreFortDocument.coffre_fort_id == coffre.id).first()
     if document is None:
         raise HTTPException(status_code=404, detail="Document introuvable")
+    linked = db.query(RequestDocument).filter(RequestDocument.document_id == document.id).first()
+    if linked:
+        request = db.query(Demande).filter(Demande.id == linked.demande_id).first()
+        if request and request.statut not in MODIFIABLE_REQUEST_STATUSES:
+            raise HTTPException(
+                status_code=409,
+                detail="Document lie a une demande deja soumise",
+            )
+        db.query(RequestDocument).filter(RequestDocument.document_id == document.id).delete()
     if document.url:
         path = Path(document.url)
         if path.exists():
@@ -901,6 +1283,80 @@ def document_delete(document_id: int, current_user: User = Depends(get_current_u
     db.delete(document)
     db.commit()
     return {"message": "Document supprime"}
+
+
+@admin_router.get("/requests")
+def admin_requests(
+    admin: User = Depends(_require_admin),
+    db=Depends(get_db),
+):
+    rows = (
+        db.query(Demande)
+        .filter(Demande.statut.in_([StatutDemande.EN_ATTENTE, StatutDemande.EN_COURS, StatutDemande.EN_TRAITEMENT, StatutDemande.PRETE, StatutDemande.TERMINEE, StatutDemande.ACCEPTEE, StatutDemande.REFUSEE]))
+        .order_by(Demande.date_creation.desc())
+        .all()
+    )
+    return [request_to_dict(item, db) for item in rows]
+
+
+@admin_router.get("/requests/{request_id}")
+def admin_request_detail(
+    request_id: int,
+    admin: User = Depends(_require_admin),
+    db=Depends(get_db),
+):
+    request = db.query(Demande).filter(Demande.id == request_id).first()
+    if request is None:
+        raise HTTPException(status_code=404, detail="Demande introuvable")
+    return request_to_dict(request, db)
+
+
+@admin_router.get("/requests/{request_id}/documents")
+def admin_request_documents(
+    request_id: int,
+    admin: User = Depends(_require_admin),
+    db=Depends(get_db),
+):
+    request = db.query(Demande).filter(Demande.id == request_id).first()
+    if request is None:
+        raise HTTPException(status_code=404, detail="Demande introuvable")
+    return request_to_dict(request, db)["documents"]
+
+
+@admin_router.put("/requests/{request_id}/status")
+def admin_request_status(
+    request_id: int,
+    payload: AdminStatusUpdate,
+    admin: User = Depends(_require_admin),
+    db=Depends(get_db),
+):
+    request = db.query(Demande).filter(Demande.id == request_id).first()
+    if request is None:
+        raise HTTPException(status_code=404, detail="Demande introuvable")
+    try:
+        new_status = StatutDemande(payload.statut)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Statut invalide") from exc
+    request.statut = new_status
+    label = payload.commentaire or f"Statut admin: {new_status.value}"
+    db.add(
+        RequestStatusHistory(
+            demande_id=request.id,
+            statut=new_status.value,
+            label=label,
+        )
+    )
+    notify_user(
+        db,
+        request.citoyen_id,
+        f"Le statut de votre demande {request.numero_dossier} est maintenant: {new_status.value}",
+        "STATUT",
+        sms=new_status in {StatutDemande.PRETE, StatutDemande.TERMINEE},
+        email=True,
+    )
+    db.commit()
+    db.refresh(request)
+    return request_to_dict(request, db)
 
 
 @notifications_router.get("")

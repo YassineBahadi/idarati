@@ -1,9 +1,10 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'screens/home_screen.dart';
 import 'screens/signup_step1_screen.dart';
 import 'screens/signup_step2_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/login_cin_screen.dart';
+import 'screens/dashboard_screen.dart';
 import 'theme/app_theme.dart';
 import 'analphabete/analphabete_home_screen.dart';
 import 'analphabete/simple_map_screen.dart';
@@ -32,6 +33,7 @@ class IdaratiApp extends StatelessWidget {
         SignupStep2Screen.routeName: (_) => const SignupStep2Screen(),
         LoginScreen.routeName: (_) => const LoginScreen(),
         LoginCinScreen.routeName: (_) => const LoginCinScreen(),
+        DashboardScreen.routeName: (_) => const DashboardScreen(),
 
         AnalphabeteHomeScreen.routeName: (_) => const AnalphabeteHomeScreen(),
         VoiceGuidanceScreen.routeName: (_) => const VoiceGuidanceScreen(),

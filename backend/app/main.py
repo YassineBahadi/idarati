@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routers.auth import router as auth_router
 from app.routers.auth import users_router
 from app.routers.classique_api import appointments_router
+from app.routers.classique_api import admin_router
 from app.routers.classique_api import centers_router
 from app.routers.classique_api import documents_router
 from app.routers.classique_api import notifications_router
@@ -33,6 +34,7 @@ app.include_router(appointments_router)
 app.include_router(centers_router)
 app.include_router(documents_router)
 app.include_router(notifications_router)
+app.include_router(admin_router)
 
 
 @app.on_event("startup")

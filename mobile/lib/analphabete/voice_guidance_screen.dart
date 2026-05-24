@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'guided_flow_args.dart';
 import 'visual_documents_screen.dart';
 
 class VoiceGuidanceScreen extends StatefulWidget {
@@ -15,6 +16,13 @@ class VoiceGuidanceScreen extends StatefulWidget {
 class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  int _step = 0;
+
+  final _messages = const [
+    'Chno bghiti tdir ?',
+    'Smeht lik. Ghadi nwerrik l-wra9.',
+    'T9der tzid tsawer dyal الوثائق.',
+  ];
 
   @override
   void initState() {
@@ -35,14 +43,19 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
 
   @override
   Widget build(BuildContext context) {
-    final service = ModalRoute.of(context)?.settings.arguments as String? ?? 'CIN';
+    final args = ModalRoute.of(context)?.settings.arguments as GuidedFlowArgs?;
+    if (args == null) {
+      return const Scaffold(body: Center(child: Text('Demarche manquante')));
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5FBF7),
       appBar: AppBar(
         backgroundColor: AppColors.backgroundTop,
         foregroundColor: Colors.white,
-        title: Text(service),
+        title: Text(
+          args.demarche.categorie.isEmpty ? 'Guide' : args.demarche.categorie,
+        ),
       ),
       body: SafeArea(
         child: Padding(
@@ -60,7 +73,7 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.highlight.withOpacity(0.3),
+                        color: AppColors.highlight.withValues(alpha: 0.3),
                         blurRadius: 35,
                         spreadRadius: 12,
                       ),
@@ -70,33 +83,43 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
                 ),
               ),
               const SizedBox(height: 42),
-              const Text(
-                'Parlez maintenant',
+              Text(
+                _messages[_step],
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: AppColors.scaffold,
                   fontSize: 30,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 12),
-              const Text(
-                'Simulation du guidage vocal',
+              Text(
+                args.demarche.nom,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFF6A7B70), fontSize: 18),
+                style: const TextStyle(color: Color(0xFF6A7B70), fontSize: 18),
               ),
               const Spacer(),
               SizedBox(
                 width: double.infinity,
                 height: 64,
                 child: ElevatedButton.icon(
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    VisualDocumentsScreen.routeName,
-                    arguments: service,
+                  onPressed: () {
+                    if (_step < _messages.length - 1) {
+                      setState(() => _step++);
+                    } else {
+                      Navigator.pushNamed(
+                        context,
+                        VisualDocumentsScreen.routeName,
+                        arguments: args,
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.play_arrow, size: 28),
+                  label: Text(
+                    _step < _messages.length - 1
+                        ? 'Simuler voix'
+                        : 'Voir papiers',
                   ),
-                  icon: const Icon(Icons.arrow_forward, size: 28),
-                  label: const Text('Continuer'),
                 ),
               ),
               const SizedBox(height: 14),
@@ -104,9 +127,13 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
                 width: double.infinity,
                 height: 58,
                 child: OutlinedButton.icon(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.home, size: 24),
-                  label: const Text('Retour'),
+                  onPressed: () => Navigator.pushNamed(
+                    context,
+                    VisualDocumentsScreen.routeName,
+                    arguments: args,
+                  ),
+                  icon: const Icon(Icons.touch_app, size: 24),
+                  label: const Text('Choisir avec la main'),
                 ),
               ),
             ],

@@ -14,10 +14,10 @@ class RdvScreen extends StatefulWidget {
 class _RdvScreenState extends State<RdvScreen> {
   int _selectedNavIndex = 2; // RDV est l'index 2
 
-  String _selectedService = 'Renouvellement permis';
-  String _selectedCenter = 'Préfecture Casa-Centre';
-  String _selectedDate = '15 Mai 2026';
-  String _selectedTime = '14:00';
+  final String _selectedService = 'Renouvellement permis';
+  final String _selectedCenter = 'Préfecture Casa-Centre';
+  final String _selectedDate = '15 Mai 2026';
+  final String _selectedTime = '14:00';
 
   final List<String> _navTitles = [
     'Accueil',

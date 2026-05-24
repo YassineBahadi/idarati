@@ -11,7 +11,10 @@ class AuthSession {
   static bool get isAuthenticated => token != null;
 
   static String routeForMode(String? mode) {
-    return mode == 'analphabete'
+    final interfaceMode = user?['mode_interface'] as String?;
+    final alphabetisation = user?['niveau_alphabetisation'] as String?;
+    final effectiveMode = mode ?? interfaceMode ?? alphabetisation;
+    return effectiveMode == 'analphabete'
         ? AnalphabeteHomeScreen.routeName
         : CitoyenClassiqueScreen.routeName;
   }
