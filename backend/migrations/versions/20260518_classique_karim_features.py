@@ -6,7 +6,6 @@ Create Date: 2026-05-18
 """
 
 from alembic import op
-import sqlalchemy as sa
 
 
 revision = "20260518_classique_karim"
@@ -25,17 +24,17 @@ def upgrade() -> None:
     op.execute("ALTER TABLE demandes ADD COLUMN IF NOT EXISTS statut_livraison VARCHAR(50)")
     op.execute("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS sms_sent BOOLEAN DEFAULT FALSE NOT NULL")
     op.execute("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS email_sent BOOLEAN DEFAULT FALSE NOT NULL")
-    op.create_table(
-        "request_documents",
-        sa.Column("id", sa.Integer(), nullable=False),
-        sa.Column("demande_id", sa.Integer(), nullable=True),
-        sa.Column("document_id", sa.Integer(), nullable=True),
-        sa.Column("date_association", sa.DateTime(), server_default=sa.func.now(), nullable=True),
-        sa.ForeignKeyConstraint(["demande_id"], ["demandes.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["document_id"], ["coffre_fort_documents.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("id"),
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS request_documents (
+            id SERIAL PRIMARY KEY,
+            demande_id INTEGER REFERENCES demandes(id) ON DELETE CASCADE,
+            document_id INTEGER REFERENCES coffre_fort_documents(id) ON DELETE CASCADE,
+            date_association TIMESTAMP WITHOUT TIME ZONE DEFAULT now()
+        )
+        """
     )
-    op.create_index(op.f("ix_request_documents_id"), "request_documents", ["id"], unique=False)
+    op.execute("CREATE INDEX IF NOT EXISTS ix_request_documents_id ON request_documents (id)")
 
 
 def downgrade() -> None:

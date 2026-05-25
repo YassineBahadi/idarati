@@ -10,7 +10,7 @@ from app.routers.classique_api import notifications_router
 from app.routers.classique_api import procedures_router
 from app.routers.classique_api import requests_router
 from app.database import SessionLocal
-from app.services.classique_db import init_classique_schema, seed_classique_data
+from app.services.classique_db import seed_classique_data
 
 app = FastAPI(
     title="IDARATI API",
@@ -39,7 +39,6 @@ app.include_router(admin_router)
 
 @app.on_event("startup")
 def startup() -> None:
-    init_classique_schema()
     db = SessionLocal()
     try:
         seed_classique_data(db)
