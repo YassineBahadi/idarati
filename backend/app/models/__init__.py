@@ -13,6 +13,8 @@ from .required_document import RequiredDocument
 from .request_status_history import RequestStatusHistory
 from .checklist_item import ChecklistItem
 from .request_document import RequestDocument
+from .intention import Intention
+from .template_reponse import TemplateReponse
 
 __all__ = [
     "User",
@@ -33,4 +35,6 @@ __all__ = [
     "RequestStatusHistory",
     "ChecklistItem",
     "RequestDocument",
+    "Intention",
+    "TemplateReponse"
     ]

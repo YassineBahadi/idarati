@@ -62,7 +62,7 @@ class _VisualDocumentsScreenState extends State<VisualDocumentsScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _loading = false);
-      _showSnack('Impossible de preparer la demande');
+      _showSnack('ما قدرناش نوجدو الطلب');
     }
   }
 
@@ -92,9 +92,9 @@ class _VisualDocumentsScreenState extends State<VisualDocumentsScreen> {
       final updated = refreshed.firstWhere((item) => item.id == demande.id);
       if (!mounted) return;
       setState(() => _demande = updated);
-      _showSnack('Document ajoute');
+      _showSnack('الوثيقة تزادت');
     } catch (_) {
-      _showSnack('Upload impossible ou document deja ajoute');
+      _showSnack('ما قدرناش نزيدو الوثيقة ولا راه تزادت من قبل');
     } finally {
       if (mounted) setState(() => _creating = false);
     }
@@ -115,6 +115,41 @@ class _VisualDocumentsScreenState extends State<VisualDocumentsScreen> {
     return 'autre';
   }
 
+  String _documentLabelDarija(String name) {
+    final value = name.toLowerCase();
+    if (value.contains('ancienne cin')) return 'البطاقة الوطنية القديمة';
+    if (value.contains('cin') || value.contains('carte')) {
+      return 'نسخة من البطاقة الوطنية';
+    }
+    if (value.contains('photo')) return 'تصاور ديال التعريف';
+    if (value.contains('residence') || value.contains('domicile')) {
+      return 'شهادة السكنى';
+    }
+    if (value.contains('naissance')) return 'عقد الازدياد';
+    if (value.contains('livret') || value.contains('famille')) {
+      return 'نسخة من دفتر الحالة المدنية';
+    }
+    if (value.contains('recu') ||
+        value.contains('paiement') ||
+        value.contains('timbre')) {
+      return 'وصل الخلاص ولا التنبر';
+    }
+    if (value.contains('medical')) return 'شهادة طبية';
+    if (value.contains('permis expire')) return 'البيرمي القديم';
+    if (value.contains('permis')) return 'البيرمي';
+    if (value.contains('passeport')) return 'الباسبور القديم';
+    if (value.contains('declaration') ||
+        value.contains('perte') ||
+        value.contains('vol')) {
+      return 'تصريح بالضياع ولا السرقة';
+    }
+    if (value.contains('formulaire')) return 'مطبوع الطلب';
+    if (value.contains('commune')) return 'معلومات الجماعة';
+    if (value.contains('reference')) return 'مراجع الوثيقة';
+    if (value.contains('attestation')) return 'شهادة النجاح ولا ملف الطوموبيل';
+    return name;
+  }
+
   void _showSnack(String message) {
     ScaffoldMessenger.of(
       context,
@@ -125,7 +160,7 @@ class _VisualDocumentsScreenState extends State<VisualDocumentsScreen> {
   Widget build(BuildContext context) {
     final args = _args;
     if (args == null) {
-      return const Scaffold(body: Center(child: Text('Demarche manquante')));
+      return const Scaffold(body: Center(child: Text('المسطرة ناقصة')));
     }
     final completionDocs = List<Map<String, dynamic>>.from(
       _demande?.completion['documents'] ?? const [],
@@ -141,7 +176,10 @@ class _VisualDocumentsScreenState extends State<VisualDocumentsScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.backgroundTop,
         foregroundColor: Colors.white,
-        title: const Text('Documents'),
+        title: const Text(
+          'الوثائق',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+        ),
       ),
       body: SafeArea(
         child: _loading
@@ -149,45 +187,95 @@ class _VisualDocumentsScreenState extends State<VisualDocumentsScreen> {
             : ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
-                  const Text(
-                    'Ajoute les papiers',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppColors.scaffold,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: AppColors.border),
+                      boxShadow: AppColors.cardShadow,
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: AppColors.mint,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Icon(
+                            Icons.upload_file,
+                            color: AppColors.backgroundTop,
+                            size: 34,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'زيد الوراق',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'صور الورقة ولا اختار صورة من التليفون ديالك.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 15,
+                            height: 1.35,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 18),
                   LinearProgressIndicator(
                     value: (_demande?.completion['progress'] as num? ?? 0)
                         .toDouble(),
                     minHeight: 10,
+                    borderRadius: BorderRadius.circular(999),
+                    backgroundColor: AppColors.border,
+                    color: AppColors.highlight,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${_demande?.completion['provided'] ?? 0}/${_demande?.completion['total'] ?? required.length} وثائق تزادو',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   const SizedBox(height: 20),
-                  GridView.count(
-                    crossAxisCount: 2,
+                  GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    childAspectRatio: 0.82,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
-                    children: [
-                      for (final document in required)
-                        _DocumentTile(
-                          label: document['nom'] as String? ?? '',
-                          added: document['fourni'] == true,
-                          busy: _creating,
-                          onCamera: () => _uploadFor(
-                            document['nom'] as String? ?? '',
-                            ImageSource.camera,
-                          ),
-                          onGallery: () => _uploadFor(
-                            document['nom'] as String? ?? '',
-                            ImageSource.gallery,
-                          ),
+                    itemCount: required.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          childAspectRatio: 0.68,
+                          crossAxisSpacing: 14,
+                          mainAxisSpacing: 14,
                         ),
-                    ],
+                    itemBuilder: (context, index) {
+                      final document = required[index];
+                      final name = document['nom'] as String? ?? '';
+                      return _DocumentTile(
+                        label: _documentLabelDarija(name),
+                        added: document['fourni'] == true,
+                        busy: _creating,
+                        onCamera: () => _uploadFor(name, ImageSource.camera),
+                        onGallery: () => _uploadFor(name, ImageSource.gallery),
+                      );
+                    },
                   ),
                   const SizedBox(height: 24),
                   SizedBox(
@@ -201,7 +289,14 @@ class _VisualDocumentsScreenState extends State<VisualDocumentsScreen> {
                               arguments: _args,
                             ),
                       icon: const Icon(Icons.location_on, size: 28),
-                      label: const Text('Trouver agence'),
+                      label: const Text(
+                        'قلب على الإدارة',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -242,52 +337,94 @@ class _DocumentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = added ? Colors.green : AppColors.highlight;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: 0.35), width: 2),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: color.withOpacity(0.35), width: 2),
+        boxShadow: AppColors.cardShadow,
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CircleAvatar(
-            radius: 38,
-            backgroundColor: color.withValues(alpha: 0.14),
-            child: Icon(
-              added ? Icons.check_circle : _icon,
-              color: color,
-              size: 42,
+          Center(
+            child: CircleAvatar(
+              radius: 34,
+              backgroundColor: color.withOpacity(0.14),
+              child: Icon(
+                added ? Icons.check_circle : _icon,
+                color: color,
+                size: 38,
+              ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Expanded(
             child: Text(
               label,
               textAlign: TextAlign.center,
-              maxLines: 3,
+              maxLines: 4,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: AppColors.scaffold,
-                fontSize: 16,
+                color: AppColors.textPrimary,
+                fontSize: 15,
+                height: 1.15,
                 fontWeight: FontWeight.w800,
               ),
             ),
           ),
           if (added)
-            const Text('Ajoute', style: TextStyle(color: Colors.green))
-          else
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton.filled(
-                  onPressed: busy ? null : onCamera,
-                  icon: const Icon(Icons.camera_alt),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.green.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Text(
+                'تزادت',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.green,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(width: 8),
-                IconButton.outlined(
-                  onPressed: busy ? null : onGallery,
-                  icon: const Icon(Icons.image),
+              ),
+            )
+          else
+            Column(
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  height: 42,
+                  child: FilledButton.icon(
+                    onPressed: busy ? null : onCamera,
+                    icon: const Icon(Icons.camera_alt, size: 19),
+                    label: const Text(
+                      'الكاميرا',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  height: 42,
+                  child: OutlinedButton.icon(
+                    onPressed: busy ? null : onGallery,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.backgroundTop,
+                      side: const BorderSide(
+                        color: AppColors.highlight,
+                        width: 1.4,
+                      ),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.image, size: 19),
+                    label: const Text(
+                      'اختار من الصور',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 ),
               ],
             ),

@@ -62,7 +62,7 @@ class _AnalphabeteHomeScreenState extends State<AnalphabeteHomeScreen> {
   Future<void> _chooseOption(_GuidedService service) async {
     final demarche = _findDemarche(service.query);
     if (demarche == null) {
-      _showSnack('هاد الخدمة ماكينةش دابا');
+      _showSnack(' هاد خدمة ماكيناش دابا');
       return;
     }
     final option = await showModalBottomSheet<String>(
@@ -172,14 +172,14 @@ class _AnalphabeteHomeScreenState extends State<AnalphabeteHomeScreen> {
   Widget build(BuildContext context) {
     final services = [
       _GuidedService(
-        'ال carte الوطنية',
+        'البطاقة الوطنية',
         'cin',
         Icons.credit_card,
         const Color(0xFF1A7F64),
         'assets/images/cin_icon.png',
       ),
       _GuidedService(
-        'الرويسة',
+        'البيرمي ديال السياقة',
         'permis',
         Icons.directions_car,
         const Color(0xFFE29C28),

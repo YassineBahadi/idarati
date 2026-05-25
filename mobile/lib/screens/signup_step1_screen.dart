@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../auth/auth_session.dart';
 import '../theme/app_theme.dart';
 import 'signup_step2_screen.dart';
