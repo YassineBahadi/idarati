@@ -1,27 +1,51 @@
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import { Users, Server, Activity, TrendingUp, AlertCircle, CheckCircle, Clock } from 'lucide-react'
+import { adminAPI } from '../utils/api'
+import { useNavigate } from 'react-router-dom'
 
 const Dashboard = () => {
-  const stats = [
-    { title: 'Utilisateurs total', value: '2,415', icon: Users, color: 'primary', change: '+12%', changeType: 'up' },
-    { title: 'Services actifs', value: '18', icon: Server, color: 'secondary', change: '+3', changeType: 'up' },
-    { title: 'Taux utilisation', value: '87%', icon: Activity, color: 'tertiary', change: '+5%', changeType: 'up' },
-    { title: 'Blocages', value: '23', icon: TrendingUp, color: 'primary', change: '-8', changeType: 'down' },
+  const navigate = useNavigate()
+  const [stats, setStats] = useState({
+    total_users: 0,
+    total_citoyens: 0,
+    total_agents: 0,
+    total_demandes: 0,
+    total_services: 0,
+    taux_utilisation: 0,
+    demandes_par_statut: {}
+  })
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    fetchDashboardData()
+  }, [])
+
+  const fetchDashboardData = async () => {
+    try {
+      // Appel uniquement à getDashboardStats (pas getServiceUsage)
+      const dashboardStats = await adminAPI.getDashboardStats()
+      setStats(dashboardStats)
+    } catch (error) {
+      console.error('Erreur chargement dashboard:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const statCards = [
+    { title: 'Utilisateurs total', value: stats.total_users, icon: Users, color: 'primary' },
+    { title: 'Citoyens', value: stats.total_citoyens, icon: Users, color: 'secondary' },
+    { title: 'Demandes', value: stats.total_demandes, icon: Activity, color: 'tertiary' },
+    { title: 'Services', value: stats.total_services, icon: Server, color: 'primary' },
   ]
 
-  const recentActivities = [
-    { id: 1, action: 'Nouveau compte créé', user: 'Ahmed Benali', time: 'Il y a 5 min', type: 'success' },
-    { id: 2, action: 'Service modifié', user: 'Service CIN', time: 'Il y a 1 heure', type: 'info' },
-    { id: 3, action: 'Blocage détecté', user: 'Utilisateur #2341', time: 'Il y a 2 heures', type: 'warning' },
-    { id: 4, action: 'Nouvel agent ajouté', user: 'Fatima Zahra', time: 'Il y a 3 heures', type: 'success' },
-  ]
-
-  const topServices = [
-    { name: 'Carte Nationale', usage: 12450, percentage: 95 },
-    { name: 'Passeport', usage: 8760, percentage: 78 },
-    { name: 'Permis de conduire', usage: 6540, percentage: 62 },
-    { name: 'État civil', usage: 4320, percentage: 45 },
-  ]
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -32,73 +56,148 @@ const Dashboard = () => {
       
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        {stats.map((stat, index) => (
+        {statCards.map((stat, index) => (
           <div key={index} className="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-shadow">
-            <div className="flex items-center justify-between mb-4">
-              <div className={`p-3 bg-${stat.color} bg-opacity-10 rounded-lg`}>
-                <stat.icon className={`text-${stat.color}`} size={24} />
-              </div>
-              <span className={`text-sm font-medium ${stat.changeType === 'up' ? 'text-green-600' : 'text-red-600'}`}>
-                {stat.change}
-              </span>
+            <div className={`p-3 bg-${stat.color} bg-opacity-10 rounded-lg inline-block`}>
+              <stat.icon className={`text-${stat.color}`} size={24} />
             </div>
-            <h3 className="text-2xl font-bold text-gray-800">{stat.value}</h3>
-            <p className="text-gray-600 mt-1">{stat.title}</p>
+            <p className="text-2xl font-bold mt-4">{stat.value.toLocaleString()}</p>
+            <p className="text-gray-600">{stat.title}</p>
           </div>
         ))}
       </div>
       
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Activity */}
+        {/* Services disponibles */}
         <div className="bg-white rounded-xl shadow-lg p-6">
-          <h2 className="text-xl font-semibold text-primary mb-4">Activité récente</h2>
+          <h2 className="text-xl font-semibold text-primary mb-4">Services disponibles</h2>
           <div className="space-y-4">
-            {recentActivities.map((activity) => (
-              <div key={activity.id} className="flex items-center justify-between py-2 border-b border-gray-100">
-                <div className="flex items-center space-x-3">
-                  {activity.type === 'success' && <CheckCircle size={16} className="text-green-500" />}
-                  {activity.type === 'warning' && <AlertCircle size={16} className="text-secondary" />}
-                  {activity.type === 'info' && <Clock size={16} className="text-primary" />}
-                  <div>
-                    <p className="font-medium">{activity.action}</p>
-                    <p className="text-sm text-gray-500">{activity.user}</p>
-                  </div>
-                </div>
-                <span className="text-xs text-gray-400">{activity.time}</span>
+            <div className="flex justify-between items-center py-2 border-b border-gray-100">
+              <span className="text-gray-600">Nombre total de services</span>
+              <span className="font-semibold text-primary text-xl">{stats.total_services}</span>
+            </div>
+            {stats.total_services > 0 ? (
+              <div className="mt-4">
+                <button 
+                  onClick={() => navigate('/services')}
+                  className="text-secondary text-sm hover:underline flex items-center space-x-1"
+                >
+                  <span>Gérer les services</span>
+                  <span>→</span>
+                </button>
               </div>
-            ))}
+            ) : (
+              <div className="bg-neutral p-4 rounded-lg text-center">
+                <p className="text-gray-500 text-sm">Aucun service pour le moment</p>
+                <button 
+                  onClick={() => navigate('/services')}
+                  className="btn-primary text-sm mt-2 px-4 py-1"
+                >
+                  Créer un service
+                </button>
+              </div>
+            )}
           </div>
         </div>
         
-        {/* Top Services */}
+        {/* Demandes par statut */}
         <div className="bg-white rounded-xl shadow-lg p-6">
-          <h2 className="text-xl font-semibold text-primary mb-4">Services les plus utilisés</h2>
-          <div className="space-y-4">
-            {topServices.map((service, i) => (
-              <div key={i}>
-                <div className="flex justify-between mb-1">
-                  <span className="font-medium text-gray-700">{service.name}</span>
-                  <span className="text-sm text-gray-500">{service.usage.toLocaleString()} demandes</span>
+          <h2 className="text-xl font-semibold text-primary mb-4">État des demandes</h2>
+          <div className="space-y-3">
+            {Object.entries(stats.demandes_par_statut || {}).length > 0 ? (
+              Object.entries(stats.demandes_par_statut).map(([statut, count]) => (
+                <div key={statut} className="flex justify-between items-center py-2 border-b border-gray-100">
+                  <span className="text-gray-600">{statut.replace(/_/g, ' ')}</span>
+                  <span className="font-semibold text-primary">{count.toLocaleString()}</span>
                 </div>
-                <div className="w-full h-2 bg-neutral rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-secondary rounded-full transition-all duration-500"
-                    style={{ width: `${service.percentage}%` }}
-                  ></div>
-                </div>
+              ))
+            ) : (
+              <div className="text-center py-8 text-gray-500">
+                <Activity size={40} className="mx-auto mb-3 text-gray-300" />
+                <p>Aucune demande pour le moment</p>
               </div>
-            ))}
+            )}
           </div>
         </div>
       </div>
 
-      {/* Alert Section */}
+      {/* Taux d'utilisation */}
       <div className="mt-6 bg-secondary/10 border-l-4 border-secondary rounded-lg p-4">
         <div className="flex items-start space-x-3">
-          <AlertCircle className="text-secondary mt-0.5" size={20} />
+          <TrendingUp className="text-secondary mt-0.5" size={20} />
           <div>
-            <p className="font-semibold text-tertiary">⚠️ Blocages utilisateurs détectés</p>
-            <p className="text-sm text-gray-700">3 démarches administratives ont un taux d'abandon élevé cette semaine. Analyse recommandée.</p>
+            <p className="font-semibold text-tertiary"> Taux d'utilisation global</p>
+            <p className="text-sm text-gray-700">
+              {stats.taux_utilisation}% des utilisateurs ont initié au moins une démarche
+            </p>
+            {stats.taux_utilisation < 30 && (
+              <p className="text-xs text-secondary mt-2">
+                ⚠️ Taux faible. Une campagne de sensibilisation pourrait être utile.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Informations supplémentaires */}
+      <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h2 className="text-lg font-semibold text-primary mb-3 flex items-center space-x-2">
+            <Users size={18} className="text-secondary" />
+            <span>Répartition des utilisateurs</span>
+          </h2>
+          <div className="space-y-3">
+            <div>
+              <div className="flex justify-between text-sm mb-1">
+                <span>Citoyens</span>
+                <span>{stats.total_citoyens} ({Math.round((stats.total_citoyens / stats.total_users) * 100)}%)</span>
+              </div>
+              <div className="w-full h-2 bg-neutral rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-primary rounded-full"
+                  style={{ width: `${(stats.total_citoyens / stats.total_users) * 100}%` }}
+                ></div>
+              </div>
+            </div>
+            <div>
+              <div className="flex justify-between text-sm mb-1">
+                <span>Agents</span>
+                <span>{stats.total_agents} ({Math.round((stats.total_agents / stats.total_users) * 100)}%)</span>
+              </div>
+              <div className="w-full h-2 bg-neutral rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-secondary rounded-full"
+                  style={{ width: `${(stats.total_agents / stats.total_users) * 100}%` }}
+                ></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h2 className="text-lg font-semibold text-primary mb-3 flex items-center space-x-2">
+            <Clock size={18} className="text-secondary" />
+            <span>Actions rapides</span>
+          </h2>
+          <div className="space-y-3">
+            <button 
+              onClick={() => navigate('/users')}
+              className="w-full text-left px-4 py-2 bg-neutral rounded-lg hover:bg-primary/10 transition-colors"
+            >
+               Ajouter un utilisateur
+            </button>
+            <button 
+              onClick={() => navigate('/services')}
+              className="w-full text-left px-4 py-2 bg-neutral rounded-lg hover:bg-primary/10 transition-colors"
+            >
+               Ajouter un service
+            </button>
+            <button 
+              onClick={() => navigate('/analytics')}
+              className="w-full text-left px-4 py-2 bg-neutral rounded-lg hover:bg-primary/10 transition-colors"
+            >
+              📊 Voir les statistiques détaillées
+            </button>
           </div>
         </div>
       </div>

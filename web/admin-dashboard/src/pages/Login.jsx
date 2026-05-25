@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Shield, Mail, Lock, AlertCircle, Mic, FileText } from 'lucide-react'
+import { Shield, Mail, Lock, AlertCircle } from 'lucide-react'
+import { adminAPI } from '../utils/api'
 
 const Login = () => {
   const navigate = useNavigate()
@@ -11,33 +12,24 @@ const Login = () => {
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
-  // Identifiants valides pour la démo
-  const validCredentials = {
-    email: 'admin@idarati.ma',
-    password: 'admin123'
-  }
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     setIsLoading(true)
 
-    // Simulation d'appel API
-    setTimeout(() => {
-      if (formData.email === validCredentials.email && 
-          formData.password === validCredentials.password) {
-        localStorage.setItem('auth', 'true')
-        localStorage.setItem('user', JSON.stringify({ 
-          email: formData.email, 
-          role: 'Administrateur global',
-          name: 'Admin IDARATI'
-        }))
+    try {
+      const response = await adminAPI.login(formData.email, formData.password)
+      
+      if (response.access_token) {
         navigate('/')
       } else {
         setError('Email ou mot de passe incorrect')
       }
+    } catch (err) {
+      setError(err.message || 'Erreur de connexion au serveur')
+    } finally {
       setIsLoading(false)
-    }, 1000)
+    }
   }
 
   return (
@@ -61,12 +53,12 @@ const Login = () => {
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Email
+              Email ou CIN
             </label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
               <input
-                type="email"
+                type="text"
                 required
                 className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
                 placeholder="admin@idarati.ma"
@@ -93,12 +85,6 @@ const Login = () => {
             </div>
           </div>
           
-          <div className="bg-neutral p-4 rounded-lg">
-            <p className="text-sm text-gray-600 font-medium mb-2">🔐 Identifiants de démonstration :</p>
-            <p className="text-xs text-gray-500">Email: <span className="font-mono">admin@idarati.ma</span></p>
-            <p className="text-xs text-gray-500">Mot de passe: <span className="font-mono">admin123</span></p>
-          </div>
-          
           <button
             type="submit"
             disabled={isLoading}
@@ -109,11 +95,9 @@ const Login = () => {
         </form>
 
         <div className="mt-6 pt-4 border-t border-gray-200">
-          <div className="flex justify-center space-x-4 text-xs text-gray-400">
-            <span>© 2024 IDARATI</span>
-            <span>•</span>
-            <span>Version 1.0</span>
-          </div>
+          <p className="text-xs text-gray-400 text-center">
+            Contactez l'administrateur pour obtenir vos identifiants
+          </p>
         </div>
       </div>
     </div>

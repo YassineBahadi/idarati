@@ -1,32 +1,70 @@
 import React, { useState } from 'react'
-import { X, Plus, Edit2, Trash2, Shield, CheckCircle, XCircle } from 'lucide-react'
+import { X, Plus, Edit2, Trash2, Shield, CheckCircle, Users } from 'lucide-react'
 
 const RolesManager = ({ onClose }) => {
   const [roles, setRoles] = useState([
-    { id: 1, name: 'Administrateur global', permissions: ['all'], userCount: 1 },
-    { id: 2, name: 'Agent CIN', permissions: ['view_cin', 'edit_cin', 'validate_cin'], userCount: 5 },
-    { id: 3, name: 'Agent Passeport', permissions: ['view_passeport', 'edit_passeport', 'validate_passeport'], userCount: 3 },
-    { id: 4, name: 'Agent État civil', permissions: ['view_etat_civil', 'edit_etat_civil'], userCount: 4 },
-    { id: 5, name: 'Citoyen', permissions: ['view_services', 'book_appointment', 'track_request'], userCount: 2402 },
+    { 
+      id: 1, 
+      name: 'Administrateur Global', 
+      permissions: ['all'], 
+      userCount: 1,
+      description: 'Accès complet à toutes les fonctionnalités'
+    },
+    { 
+      id: 2, 
+      name: 'Agent CIN', 
+      permissions: ['view_cin', 'edit_cin', 'validate_cin'], 
+      userCount: 5,
+      description: 'Gestion des demandes de carte d\'identité'
+    },
+    { 
+      id: 3, 
+      name: 'Agent Passeport', 
+      permissions: ['view_passeport', 'edit_passeport', 'validate_passeport'], 
+      userCount: 3,
+      description: 'Gestion des demandes de passeport'
+    },
+    { 
+      id: 4, 
+      name: 'Agent État civil', 
+      permissions: ['view_etat_civil', 'edit_etat_civil'], 
+      userCount: 4,
+      description: 'Gestion des actes d\'état civil'
+    },
+    { 
+      id: 5, 
+      name: 'Citoyen', 
+      permissions: ['view_services', 'book_appointment', 'track_request'], 
+      userCount: 2402,
+      description: 'Accès aux services publics'
+    },
   ])
 
   const [showAddRole, setShowAddRole] = useState(false)
-  const [newRole, setNewRole] = useState({ name: '', permissions: [] })
+  const [newRole, setNewRole] = useState({ name: '', description: '', permissions: [] })
 
   const availablePermissions = [
-    { id: 'view_cin', label: 'Consulter CIN' },
-    { id: 'edit_cin', label: 'Modifier CIN' },
-    { id: 'validate_cin', label: 'Valider CIN' },
-    { id: 'view_passeport', label: 'Consulter Passeport' },
-    { id: 'edit_passeport', label: 'Modifier Passeport' },
-    { id: 'validate_passeport', label: 'Valider Passeport' },
-    { id: 'view_etat_civil', label: 'Consulter État civil' },
-    { id: 'edit_etat_civil', label: 'Modifier État civil' },
-    { id: 'manage_users', label: 'Gérer utilisateurs' },
-    { id: 'manage_services', label: 'Gérer services' },
-    { id: 'view_analytics', label: 'Voir analytiques' },
-    { id: 'all', label: 'Toutes les permissions' },
+    { id: 'view_cin', label: 'Consulter les demandes CIN', category: 'CIN' },
+    { id: 'edit_cin', label: 'Modifier les demandes CIN', category: 'CIN' },
+    { id: 'validate_cin', label: 'Valider les demandes CIN', category: 'CIN' },
+    { id: 'view_passeport', label: 'Consulter les demandes Passeport', category: 'Passeport' },
+    { id: 'edit_passeport', label: 'Modifier les demandes Passeport', category: 'Passeport' },
+    { id: 'validate_passeport', label: 'Valider les demandes Passeport', category: 'Passeport' },
+    { id: 'view_etat_civil', label: 'Consulter les actes', category: 'État civil' },
+    { id: 'edit_etat_civil', label: 'Modifier les actes', category: 'État civil' },
+    { id: 'manage_users', label: 'Gérer les utilisateurs', category: 'Administration' },
+    { id: 'manage_services', label: 'Gérer les services', category: 'Administration' },
+    { id: 'view_analytics', label: 'Consulter les statistiques', category: 'Administration' },
+    { id: 'view_services', label: 'Consulter les services', category: 'Citoyen' },
+    { id: 'book_appointment', label: 'Prendre rendez-vous', category: 'Citoyen' },
+    { id: 'track_request', label: 'Suivre les demandes', category: 'Citoyen' },
   ]
+
+  const groupedPermissions = availablePermissions.reduce((acc, perm) => {
+    if (!acc[perm.category]) acc[perm.category] = []
+    acc[perm.category].push(perm)
+    return acc
+  }, {})
 
   const handleDeleteRole = (roleId, roleName) => {
     if (window.confirm(`Êtes-vous sûr de vouloir supprimer le rôle "${roleName}" ?`)) {
@@ -39,10 +77,11 @@ const RolesManager = ({ onClose }) => {
       setRoles([...roles, {
         id: roles.length + 1,
         name: newRole.name,
+        description: newRole.description,
         permissions: newRole.permissions,
         userCount: 0
       }])
-      setNewRole({ name: '', permissions: [] })
+      setNewRole({ name: '', description: '', permissions: [] })
       setShowAddRole(false)
     }
   }
@@ -54,6 +93,11 @@ const RolesManager = ({ onClose }) => {
         ? prev.permissions.filter(p => p !== permissionId)
         : [...prev.permissions, permissionId]
     }))
+  }
+
+  const getPermissionLabel = (permId) => {
+    const perm = availablePermissions.find(p => p.id === permId)
+    return perm ? perm.label : permId
   }
 
   return (
@@ -93,19 +137,33 @@ const RolesManager = ({ onClose }) => {
                 value={newRole.name}
                 onChange={(e) => setNewRole({...newRole, name: e.target.value})}
               />
+              <input
+                type="text"
+                placeholder="Description"
+                className="input-field mb-3"
+                value={newRole.description}
+                onChange={(e) => setNewRole({...newRole, description: e.target.value})}
+              />
               <div className="mb-3">
                 <p className="text-sm font-medium mb-2">Permissions :</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {availablePermissions.map(perm => (
-                    <label key={perm.id} className="flex items-center space-x-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={newRole.permissions.includes(perm.id)}
-                        onChange={() => togglePermission(perm.id)}
-                        className="rounded text-primary"
-                      />
-                      <span>{perm.label}</span>
-                    </label>
+                <div className="max-h-60 overflow-y-auto space-y-3">
+                  {Object.entries(groupedPermissions).map(([category, perms]) => (
+                    <div key={category}>
+                      <p className="text-xs font-semibold text-primary mb-1">{category}</p>
+                      <div className="grid grid-cols-2 gap-2 pl-2">
+                        {perms.map(perm => (
+                          <label key={perm.id} className="flex items-center space-x-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={newRole.permissions.includes(perm.id)}
+                              onChange={() => togglePermission(perm.id)}
+                              className="rounded text-primary"
+                            />
+                            <span>{perm.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -121,8 +179,16 @@ const RolesManager = ({ onClose }) => {
               <div key={role.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
                 <div className="flex justify-between items-start mb-3">
                   <div>
-                    <h3 className="text-lg font-semibold text-primary">{role.name}</h3>
-                    <p className="text-sm text-gray-500">{role.userCount} utilisateur(s)</p>
+                    <div className="flex items-center space-x-2">
+                      <h3 className="text-lg font-semibold text-primary">{role.name}</h3>
+                      <span className="flex items-center space-x-1 text-xs text-gray-500">
+                        <Users size={12} />
+                        <span>{role.userCount} utilisateur(s)</span>
+                      </span>
+                    </div>
+                    {role.description && (
+                      <p className="text-sm text-gray-500 mt-1">{role.description}</p>
+                    )}
                   </div>
                   <div className="flex space-x-2">
                     <button className="p-2 hover:bg-neutral rounded-lg transition-colors">
@@ -139,8 +205,8 @@ const RolesManager = ({ onClose }) => {
                 <div className="flex flex-wrap gap-2">
                   {role.permissions.map((perm, idx) => (
                     <span key={idx} className="px-2 py-1 bg-primary/10 text-primary rounded-lg text-xs flex items-center space-x-1">
-                      <CheckCircle size={12} />
-                      <span>{perm === 'all' ? 'Toutes' : perm}</span>
+                      <CheckCircle size={10} />
+                      <span>{getPermissionLabel(perm)}</span>
                     </span>
                   ))}
                 </div>

@@ -1,15 +1,34 @@
-import React, { useState } from 'react'
-import { Bell, User, Search, Menu, X } from 'lucide-react'
+import React, { useState, useEffect } from 'react'
+import { Bell, User, Search, LogOut } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
 const Header = () => {
-  const [showNotifications, setShowNotifications] = useState(false)
+  const navigate = useNavigate()
+  const [user, setUser] = useState(null)
   const [showProfile, setShowProfile] = useState(false)
 
-  const notifications = [
-    { id: 1, message: 'Nouveau compte citoyen créé', time: 'Il y a 5 min', read: false },
-    { id: 2, message: 'Service "CIN" a été modifié', time: 'Il y a 1 heure', read: false },
-    { id: 3, message: 'Blocage utilisateur détecté', time: 'Il y a 2 heures', read: true },
-  ]
+  useEffect(() => {
+    const userStr = localStorage.getItem('user')
+    if (userStr) {
+      setUser(JSON.parse(userStr))
+    }
+  }, [])
+
+  const handleLogout = () => {
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('user')
+    localStorage.removeItem('auth')
+    navigate('/login')
+  }
+
+  const getRoleLabel = (role) => {
+    const roles = {
+      'ADMIN_GLOBAL': 'Administrateur Global',
+      'ADMIN_METIER': 'Administrateur Métier',
+      'CITOYEN': 'Citoyen'
+    }
+    return roles[role] || role
+  }
 
   return (
     <header className="bg-white shadow-sm border-b border-gray-200">
@@ -26,34 +45,13 @@ const Header = () => {
         </div>
         
         <div className="flex items-center space-x-4">
-          {/* Notifications */}
           <div className="relative">
-            <button
-              onClick={() => setShowNotifications(!showNotifications)}
-              className="relative p-2 hover:bg-neutral rounded-full transition-colors"
-            >
+            <button className="relative p-2 hover:bg-neutral rounded-full transition-colors">
               <Bell size={20} className="text-gray-600" />
               <span className="absolute top-1 right-1 w-2 h-2 bg-secondary rounded-full"></span>
             </button>
-            
-            {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-xl border border-gray-200 z-50">
-                <div className="p-3 border-b border-gray-200">
-                  <h3 className="font-semibold">Notifications</h3>
-                </div>
-                <div className="max-h-96 overflow-y-auto">
-                  {notifications.map(notif => (
-                    <div key={notif.id} className={`p-3 hover:bg-neutral cursor-pointer ${!notif.read ? 'bg-primary/5' : ''}`}>
-                      <p className="text-sm">{notif.message}</p>
-                      <p className="text-xs text-gray-500 mt-1">{notif.time}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
           
-          {/* Profile */}
           <div className="relative">
             <button
               onClick={() => setShowProfile(!showProfile)}
@@ -63,16 +61,16 @@ const Header = () => {
                 <User size={18} className="text-white" />
               </div>
               <div className="text-left hidden lg:block">
-                <p className="text-sm font-medium">Admin Global</p>
-                <p className="text-xs text-gray-500">Super administrateur</p>
+                <p className="text-sm font-medium">{user?.nom} {user?.prenom}</p>
+                <p className="text-xs text-gray-500">{getRoleLabel(user?.role)}</p>
               </div>
             </button>
             
             {showProfile && (
               <div className="absolute right-0 mt-2 w-64 bg-white rounded-lg shadow-xl border border-gray-200 z-50">
                 <div className="p-3 border-b border-gray-200">
-                  <p className="font-semibold">Administrateur global</p>
-                  <p className="text-xs text-gray-500">admin@idarati.ma</p>
+                  <p className="font-semibold">{user?.nom} {user?.prenom}</p>
+                  <p className="text-xs text-gray-500">{user?.email}</p>
                 </div>
                 <div className="p-2">
                   <button className="w-full text-left px-3 py-2 text-sm hover:bg-neutral rounded transition-colors">
@@ -80,6 +78,13 @@ const Header = () => {
                   </button>
                   <button className="w-full text-left px-3 py-2 text-sm hover:bg-neutral rounded transition-colors">
                     Paramètres
+                  </button>
+                  <hr className="my-1" />
+                  <button 
+                    onClick={handleLogout}
+                    className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-neutral rounded transition-colors"
+                  >
+                    Déconnexion
                   </button>
                 </div>
               </div>

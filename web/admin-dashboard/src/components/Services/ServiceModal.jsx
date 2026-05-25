@@ -1,42 +1,98 @@
-import React, { useState } from 'react'
-import { X, Plus, Trash2, GripVertical } from 'lucide-react'
+import React, { useState, useEffect } from 'react'
+import { X, Plus, Trash2, GripVertical, AlertCircle } from 'lucide-react'
+import { adminAPI } from '../../utils/api'
 
 const ServiceModal = ({ service, onClose, onSave }) => {
   const [formData, setFormData] = useState({
-    name: service?.name || '',
-    description: service?.description || '',
-    category: service?.category || 'cin',
-    status: service?.status || 'actif',
-    steps: service?.steps || [
-      { id: 1, title: 'Préparation des documents', description: 'Rassembler les documents nécessaires' },
-      { id: 2, title: 'Soumission de la demande', description: 'Remplir et soumettre le formulaire' },
-      { id: 3, title: 'Vérification', description: 'Vérification par l\'agent' },
-      { id: 4, title: 'Finalisation', description: 'Récupération du document' },
-    ],
-    documents: service?.documents || [
-      { id: 1, name: 'CIN', required: true },
-      { id: 2, name: 'Photo d\'identité', required: true },
-      { id: 3, name: 'Justificatif de domicile', required: false },
-    ]
+    nom: '',
+    description: '',
+    type: 'cin',
+    frais: '',
+    administration: '',
+    delai_traitement: 7,
+    service_id: null,
+    etapes: [],
+    documents_requis: []
   })
-
   const [newStep, setNewStep] = useState('')
   const [newDoc, setNewDoc] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [errors, setErrors] = useState({})
+
+  useEffect(() => {
+    if (service) {
+      setFormData({
+        nom: service.nom || '',
+        description: service.description || '',
+        type: service.type || 'cin',
+        frais: service.frais || '',
+        administration: service.administration || '',
+        delai_traitement: service.delai_traitement || 7,
+        service_id: service.service_id || null,
+        etapes: service.etapes || [],
+        documents_requis: service.documents_requis || []
+      })
+    }
+  }, [service])
+
+  const validateForm = () => {
+    const newErrors = {}
+    if (!formData.nom.trim()) newErrors.nom = 'Nom du service requis'
+    if (formData.etapes.length === 0) newErrors.etapes = 'Au moins une étape requise'
+    return newErrors
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    const newErrors = validateForm()
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors)
+      return
+    }
+
+    setLoading(true)
+    try {
+      if (service) {
+        await adminAPI.updateService(service.id, formData)
+      } else {
+        await adminAPI.createService(formData)
+      }
+      if (onSave) onSave()
+    } catch (error) {
+      console.error('Erreur sauvegarde:', error)
+      alert(error.message || 'Erreur lors de la sauvegarde du service')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const addStep = () => {
     if (newStep.trim()) {
       setFormData({
         ...formData,
-        steps: [...formData.steps, { id: Date.now(), title: newStep, description: '' }]
+        etapes: [...formData.etapes, { 
+          id: Date.now(), 
+          ordre: formData.etapes.length + 1,
+          titre: newStep, 
+          description: '' 
+        }]
       })
       setNewStep('')
     }
   }
 
   const removeStep = (stepId) => {
+    const newEtapes = formData.etapes.filter(s => s.id !== stepId)
+    newEtapes.forEach((step, idx) => { step.ordre = idx + 1 })
+    setFormData({...formData, etapes: newEtapes})
+  }
+
+  const updateStepTitle = (stepId, newTitle) => {
     setFormData({
       ...formData,
-      steps: formData.steps.filter(s => s.id !== stepId)
+      etapes: formData.etapes.map(step => 
+        step.id === stepId ? { ...step, titre: newTitle } : step
+      )
     })
   }
 
@@ -44,32 +100,21 @@ const ServiceModal = ({ service, onClose, onSave }) => {
     if (newDoc.trim()) {
       setFormData({
         ...formData,
-        documents: [...formData.documents, { id: Date.now(), name: newDoc, required: false }]
+        documents_requis: [...formData.documents_requis, { 
+          id: Date.now(), 
+          nom: newDoc, 
+          ordre: formData.documents_requis.length + 1,
+          required: true 
+        }]
       })
       setNewDoc('')
     }
   }
 
   const removeDocument = (docId) => {
-    setFormData({
-      ...formData,
-      documents: formData.documents.filter(d => d.id !== docId)
-    })
-  }
-
-  const toggleRequired = (docId) => {
-    setFormData({
-      ...formData,
-      documents: formData.documents.map(d => 
-        d.id === docId ? { ...d, required: !d.required } : d
-      )
-    })
-  }
-
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    console.log('Sauvegarder service:', formData)
-    if (onSave) onSave()
+    const newDocs = formData.documents_requis.filter(d => d.id !== docId)
+    newDocs.forEach((doc, idx) => { doc.ordre = idx + 1 })
+    setFormData({...formData, documents_requis: newDocs})
   }
 
   const categories = [
@@ -86,25 +131,26 @@ const ServiceModal = ({ service, onClose, onSave }) => {
           <h2 className="text-2xl font-bold text-primary">
             {service ? 'Modifier le service' : 'Ajouter un service'}
           </h2>
-          <button onClick={onClose} className="p-2 hover:bg-neutral rounded-lg">
+          <button onClick={onClose} className="p-2 hover:bg-neutral rounded-lg transition-colors">
             <X size={24} />
           </button>
         </div>
         
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          {/* Informations générales */}
           <div className="space-y-4">
             <h3 className="font-semibold text-primary border-b pb-2">Informations générales</h3>
             
             <div>
-              <label className="label-field">Nom du service</label>
+              <label className="label-field">Nom du service <span className="text-red-500">*</span></label>
               <input
                 type="text"
                 required
-                className="input-field"
-                value={formData.name}
-                onChange={(e) => setFormData({...formData, name: e.target.value})}
+                className={`input-field ${errors.nom ? 'border-red-500' : ''}`}
+                placeholder="Ex: Carte d'Identité Nationale"
+                value={formData.nom}
+                onChange={(e) => setFormData({...formData, nom: e.target.value})}
               />
+              {errors.nom && <p className="text-red-500 text-xs mt-1">{errors.nom}</p>}
             </div>
             
             <div>
@@ -112,6 +158,7 @@ const ServiceModal = ({ service, onClose, onSave }) => {
               <textarea
                 rows="3"
                 className="input-field"
+                placeholder="Description détaillée du service..."
                 value={formData.description}
                 onChange={(e) => setFormData({...formData, description: e.target.value})}
               />
@@ -122,8 +169,8 @@ const ServiceModal = ({ service, onClose, onSave }) => {
                 <label className="label-field">Catégorie</label>
                 <select
                   className="input-field"
-                  value={formData.category}
-                  onChange={(e) => setFormData({...formData, category: e.target.value})}
+                  value={formData.type}
+                  onChange={(e) => setFormData({...formData, type: e.target.value})}
                 >
                   {categories.map(cat => (
                     <option key={cat.value} value={cat.value}>{cat.label}</option>
@@ -132,42 +179,62 @@ const ServiceModal = ({ service, onClose, onSave }) => {
               </div>
               
               <div>
-                <label className="label-field">Statut</label>
-                <select
+                <label className="label-field">Frais</label>
+                <input
+                  type="text"
                   className="input-field"
-                  value={formData.status}
-                  onChange={(e) => setFormData({...formData, status: e.target.value})}
-                >
-                  <option value="actif">Actif</option>
-                  <option value="inactif">Inactif</option>
-                </select>
+                  placeholder="Ex: 200 MAD"
+                  value={formData.frais}
+                  onChange={(e) => setFormData({...formData, frais: e.target.value})}
+                />
+              </div>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="label-field">Administration responsable</label>
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder="Ex: Wilaya, Commune..."
+                  value={formData.administration}
+                  onChange={(e) => setFormData({...formData, administration: e.target.value})}
+                />
+              </div>
+              
+              <div>
+                <label className="label-field">Délai traitement (jours)</label>
+                <input
+                  type="number"
+                  className="input-field"
+                  value={formData.delai_traitement}
+                  onChange={(e) => setFormData({...formData, delai_traitement: parseInt(e.target.value)})}
+                />
               </div>
             </div>
           </div>
           
-          {/* Étapes */}
           <div className="space-y-4">
-            <h3 className="font-semibold text-primary border-b pb-2">Étapes de la démarche</h3>
+            <h3 className="font-semibold text-primary border-b pb-2">
+              Étapes de la démarche <span className="text-red-500 text-sm">*</span>
+            </h3>
             
             <div className="space-y-2">
-              {formData.steps.map((step, index) => (
+              {formData.etapes.map((step, index) => (
                 <div key={step.id} className="flex items-center space-x-2 p-2 bg-neutral rounded-lg">
                   <GripVertical size={16} className="text-gray-400" />
-                  <span className="text-sm font-medium text-primary w-8">{index + 1}</span>
+                  <span className="text-sm font-medium text-primary w-8">{step.ordre}</span>
                   <input
                     type="text"
-                    className="flex-1 px-2 py-1 bg-white border border-gray-200 rounded"
-                    value={step.title}
-                    onChange={(e) => {
-                      const newSteps = [...formData.steps]
-                      newSteps[index].title = e.target.value
-                      setFormData({...formData, steps: newSteps})
-                    }}
+                    className="flex-1 px-2 py-1 bg-white border border-gray-200 rounded focus:outline-none focus:ring-2 focus:ring-primary"
+                    value={step.titre}
+                    onChange={(e) => updateStepTitle(step.id, e.target.value)}
+                    placeholder="Nom de l'étape"
                   />
                   <button
                     type="button"
                     onClick={() => removeStep(step.id)}
-                    className="p-1 hover:bg-gray-200 rounded"
+                    className="p-1 hover:bg-gray-200 rounded transition-colors"
                   >
                     <Trash2 size={16} className="text-red-500" />
                   </button>
@@ -178,43 +245,33 @@ const ServiceModal = ({ service, onClose, onSave }) => {
             <div className="flex space-x-2">
               <input
                 type="text"
-                placeholder="Nouvelle étape"
+                placeholder="Nouvelle étape (ex: Préparer les documents)"
                 className="input-field flex-1"
                 value={newStep}
                 onChange={(e) => setNewStep(e.target.value)}
+                onKeyPress={(e) => e.key === 'Enter' && addStep()}
               />
               <button type="button" onClick={addStep} className="btn-secondary">
                 <Plus size={20} />
               </button>
             </div>
+            {errors.etapes && <p className="text-red-500 text-xs">{errors.etapes}</p>}
           </div>
           
-          {/* Documents requis */}
           <div className="space-y-4">
             <h3 className="font-semibold text-primary border-b pb-2">Documents requis</h3>
             
             <div className="space-y-2">
-              {formData.documents.map((doc) => (
+              {formData.documents_requis.map((doc) => (
                 <div key={doc.id} className="flex items-center justify-between p-2 bg-neutral rounded-lg">
-                  <span>{doc.name}</span>
-                  <div className="flex items-center space-x-3">
-                    <label className="flex items-center space-x-1 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={doc.required}
-                        onChange={() => toggleRequired(doc.id)}
-                        className="rounded text-primary"
-                      />
-                      <span>Requis</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => removeDocument(doc.id)}
-                      className="p-1 hover:bg-gray-200 rounded"
-                    >
-                      <Trash2 size={16} className="text-red-500" />
-                    </button>
-                  </div>
+                  <span className="text-sm">{doc.nom}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeDocument(doc.id)}
+                    className="p-1 hover:bg-gray-200 rounded transition-colors"
+                  >
+                    <Trash2 size={16} className="text-red-500" />
+                  </button>
                 </div>
               ))}
             </div>
@@ -222,10 +279,11 @@ const ServiceModal = ({ service, onClose, onSave }) => {
             <div className="flex space-x-2">
               <input
                 type="text"
-                placeholder="Nouveau document"
+                placeholder="Nouveau document (ex: Photo d'identité)"
                 className="input-field flex-1"
                 value={newDoc}
                 onChange={(e) => setNewDoc(e.target.value)}
+                onKeyPress={(e) => e.key === 'Enter' && addDocument()}
               />
               <button type="button" onClick={addDocument} className="btn-secondary">
                 <Plus size={20} />
@@ -233,12 +291,19 @@ const ServiceModal = ({ service, onClose, onSave }) => {
             </div>
           </div>
           
+          <div className="bg-secondary/10 p-3 rounded-lg flex items-start space-x-2">
+            <AlertCircle size={18} className="text-secondary mt-0.5" />
+            <p className="text-xs text-gray-700">
+              Le service sera visible par tous les citoyens immédiatement après création.
+            </p>
+          </div>
+          
           <div className="flex space-x-3 pt-4">
             <button type="button" onClick={onClose} className="flex-1 btn-outline">
               Annuler
             </button>
-            <button type="submit" className="flex-1 btn-primary">
-              {service ? 'Mettre à jour' : 'Créer le service'}
+            <button type="submit" disabled={loading} className="flex-1 btn-primary">
+              {loading ? 'Enregistrement...' : (service ? 'Mettre à jour' : 'Créer le service')}
             </button>
           </div>
         </form>
