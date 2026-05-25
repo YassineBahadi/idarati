@@ -1,86 +1,19 @@
-import React, { useState, useEffect } from 'react'
-import { Edit2, Trash2, Server, Activity, Clock, Users, FileText } from 'lucide-react'
+import React, { useState } from 'react'
+import { Edit2, Trash2, Server, Activity, Clock, Users, FileText, Search } from 'lucide-react'
 
-const ServicesList = ({ onEdit }) => {
-  const [services, setServices] = useState([])
+const ServicesList = ({ services, loading, onEdit, onDelete }) => {
+  const [searchTerm, setSearchTerm] = useState('')
   const [filter, setFilter] = useState('all')
 
-  useEffect(() => {
-    const mockServices = [
-      { 
-        id: 1, 
-        name: 'Carte d\'Identité Nationale', 
-        description: 'Demande, renouvellement ou duplicata de CIN',
-        category: 'cin',
-        status: 'actif', 
-        steps: 4,
-        documents: 5,
-        demandes: 12450,
-        icon: '🪪'
-      },
-      { 
-        id: 2, 
-        name: 'Passeport', 
-        description: 'Demande de passeport biométrique',
-        category: 'passeport',
-        status: 'actif', 
-        steps: 5,
-        documents: 6,
-        demandes: 8760,
-        icon: '📘'
-      },
-      { 
-        id: 3, 
-        name: 'Permis de conduire', 
-        description: 'Renouvellement et duplicata',
-        category: 'permis',
-        status: 'actif', 
-        steps: 4,
-        documents: 4,
-        demandes: 6540,
-        icon: '🚗'
-      },
-      { 
-        id: 4, 
-        name: 'Acte de naissance', 
-        description: 'Copie intégrale ou extrait',
-        category: 'etat_civil',
-        status: 'actif', 
-        steps: 3,
-        documents: 3,
-        demandes: 4320,
-        icon: '📄'
-      },
-      { 
-        id: 5, 
-        name: 'Certificat de résidence', 
-        description: 'Attestation de domicile',
-        category: 'etat_civil',
-        status: 'inactif', 
-        steps: 3,
-        documents: 2,
-        demandes: 2100,
-        icon: '🏠'
-      },
-    ]
-    setServices(mockServices)
-  }, [])
-
-  const handleDelete = (serviceId, serviceName) => {
-    if (window.confirm(`Êtes-vous sûr de vouloir supprimer le service "${serviceName}" ?`)) {
-      setServices(services.filter(s => s.id !== serviceId))
-    }
-  }
-
-  const getStatusColor = (status) => {
-    return status === 'actif' 
-      ? 'bg-green-100 text-green-700' 
-      : 'bg-red-100 text-red-700'
-  }
-
-  const filteredServices = filter === 'all' 
-    ? services 
-    : services.filter(s => s.category === filter)
+  const filteredServices = services.filter(service => {
+    const matchesSearch = searchTerm === '' || 
+      service.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      service.description?.toLowerCase().includes(searchTerm.toLowerCase())
+    
+    const matchesFilter = filter === 'all' || service.type === filter
+    
+    return matchesSearch && matchesFilter
+  })
 
   const categories = [
     { value: 'all', label: 'Tous' },
@@ -90,18 +23,53 @@ const ServicesList = ({ onEdit }) => {
     { value: 'etat_civil', label: 'État civil' },
   ]
 
+  if (loading) {
+    return (
+      <div className="bg-white rounded-xl shadow-lg p-8">
+        <div className="flex justify-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        </div>
+      </div>
+    )
+  }
+
+  if (services.length === 0) {
+    return (
+      <div className="bg-white rounded-xl shadow-lg p-8 text-center">
+        <Server size={48} className="mx-auto text-gray-400 mb-4" />
+        <p className="text-gray-500">Aucun service pour le moment</p>
+        <button
+          onClick={() => window.location.reload()}
+          className="btn-primary mt-4"
+        >
+          Actualiser
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div>
-      <div className="mb-4 flex justify-between items-center">
-        <div className="flex space-x-2">
+      <div className="mb-6 flex flex-col sm:flex-row gap-4">
+        <div className="flex-1 relative">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
+          <input
+            type="text"
+            placeholder="Rechercher un service..."
+            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <div className="flex space-x-2 overflow-x-auto">
           {categories.map(cat => (
             <button
               key={cat.value}
               onClick={() => setFilter(cat.value)}
-              className={`px-4 py-2 rounded-lg transition-all ${
+              className={`px-4 py-2 rounded-lg transition-all whitespace-nowrap ${
                 filter === cat.value 
                   ? 'bg-primary text-white' 
-                  : 'bg-white text-gray-600 hover:bg-neutral'
+                  : 'bg-white text-gray-600 hover:bg-neutral border border-gray-200'
               }`}
             >
               {cat.label}
@@ -115,62 +83,78 @@ const ServicesList = ({ onEdit }) => {
           <div key={service.id} className="bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden">
             <div className="bg-gradient-to-r from-primary to-tertiary p-4 text-white">
               <div className="flex justify-between items-start">
-                <div className="text-4xl">{service.icon}</div>
+                <div className="text-4xl">
+                  {service.type === 'cin' && '🪪'}
+                  {service.type === 'passeport' && '📘'}
+                  {service.type === 'permis' && '🚗'}
+                  {service.type === 'etat_civil' && '📄'}
+                  {!service.type && '📋'}
+                </div>
                 <div className="flex space-x-1">
                   <button 
                     onClick={() => onEdit(service)} 
                     className="p-2 hover:bg-white/20 rounded-lg transition-colors"
+                    title="Modifier"
                   >
                     <Edit2 size={18} />
                   </button>
                   <button 
-                    onClick={() => handleDelete(service.id, service.name)} 
+                    onClick={() => onDelete(service.id, service.nom)} 
                     className="p-2 hover:bg-white/20 rounded-lg transition-colors"
+                    title="Supprimer"
                   >
                     <Trash2 size={18} />
                   </button>
                 </div>
               </div>
-              <h3 className="text-xl font-bold mt-3">{service.name}</h3>
+              <h3 className="text-xl font-bold mt-3">{service.nom}</h3>
             </div>
             
             <div className="p-5">
-              <p className="text-gray-600 text-sm mb-4">{service.description}</p>
+              <p className="text-gray-600 text-sm mb-4 line-clamp-2">{service.description || 'Aucune description'}</p>
               
               <div className="grid grid-cols-3 gap-3 mb-4">
                 <div className="text-center">
                   <div className="flex items-center justify-center text-secondary mb-1">
                     <Clock size={16} />
                   </div>
-                  <p className="text-xs text-gray-500">{service.steps} étapes</p>
+                  <p className="text-xs text-gray-500">{service.etapes?.length || 0} étapes</p>
                 </div>
                 <div className="text-center">
                   <div className="flex items-center justify-center text-secondary mb-1">
                     <FileText size={16} />
                   </div>
-                  <p className="text-xs text-gray-500">{service.documents} docs</p>
+                  <p className="text-xs text-gray-500">{service.documents_requis?.length || 0} documents</p>
                 </div>
                 <div className="text-center">
                   <div className="flex items-center justify-center text-secondary mb-1">
-                    <Users size={16} />
+                    <Server size={16} />
                   </div>
-                  <p className="text-xs text-gray-500">{service.demandes.toLocaleString()}</p>
+                  <p className="text-xs text-gray-500">{service.administration || 'Admin générale'}</p>
                 </div>
               </div>
               
               <div className="flex justify-between items-center pt-3 border-t border-gray-100">
                 <div className="flex items-center space-x-2">
                   <Activity size={14} className="text-secondary" />
-                  <span className="text-xs text-gray-500">Dernière mise à jour: aujourd'hui</span>
+                  <span className="text-xs text-gray-500">
+                    Frais: {service.frais || 'Gratuit'}
+                  </span>
                 </div>
-                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(service.status)}`}>
-                  {service.status === 'actif' ? 'Actif' : 'Inactif'}
+                <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
+                  Actif
                 </span>
               </div>
             </div>
           </div>
         ))}
       </div>
+      
+      {filteredServices.length === 0 && (
+        <div className="bg-white rounded-xl shadow-lg p-8 text-center text-gray-500">
+          Aucun service trouvé
+        </div>
+      )}
     </div>
   )
 }

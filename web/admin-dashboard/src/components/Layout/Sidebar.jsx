@@ -13,8 +13,9 @@ const Sidebar = () => {
   ]
 
   const handleLogout = () => {
-    localStorage.removeItem('auth')
+    localStorage.removeItem('access_token')
     localStorage.removeItem('user')
+    localStorage.removeItem('auth')
     navigate('/login')
   }
 
