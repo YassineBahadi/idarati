@@ -13,29 +13,29 @@ def test_mapping():
     test_phrases = [
     # RENOUVELLEMENT
     "بغيت نجدد الكارط الوطنية",
-    "نجدد بطاقة التعريف الوطنية",
-    
-    # EXPIRATION
-    "الكارط سلات",
-    "بطاقة وطنية وفات",
-    
+    "نجدد بطاقة وطنية",
+
     # CHANGEMENT
-    "نبدل الكارط الوطنية",
-    
+    "نبدل بطاقة التعريف الوطنية",
+
+    # EXPIRATION
+    "الكارط الوطنية سلات",
+    "بطاقة وطنية وفات",
+
     # PERTE
-    "الكارط ضاعت ليا",
-    "الكارط تودرات",
-    
+    "لاكارط ضاعت ليا",
+    "الكارط الوطنية تودرات",
+
     # DESTRUCTION
-    "الكارط تهرست",
-    "الكارط تخسرات",
-    
-    # OBJETS SEULS (option test NLP)
-    "carte nationale",
-    "بطاقة وطنية",
-    "la carte"
+    "لاكارط تهرست",
+    "بطاقة وطنية تخسرات",
+
+    # Objet seul
+    "cin",
+
+    # Cas non reconnu
+    "بغيت passeport",
     ]
-    
     for phrase in test_phrases:
         print(f"\n📝 Phrase: {phrase}")
         resultat = service.analyser_intention(phrase)
