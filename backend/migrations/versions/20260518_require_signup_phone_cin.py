@@ -8,7 +8,7 @@ Create Date: 2026-05-18
 from alembic import op
 
 
-revision = "20260518_signup_phone_cin"
+revision = "20260518_require_signup_phone_cin"
 down_revision = "20260518_classique_karim"
 branch_labels = None
 depends_on = None
