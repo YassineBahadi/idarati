@@ -7,9 +7,8 @@ Create Date: 2026-05-25
 
 from alembic import op
 
-
 revision = "20260525_complete_schema"
-down_revision = "20260519_req_doc_type"
+down_revision = "20260519_request_document_required_type"
 branch_labels = None
 depends_on = None
 
