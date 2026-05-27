@@ -361,28 +361,28 @@ class _SignupStep1ScreenState extends State<SignupStep1Screen> {
   }
 
   Widget _cityField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _label('Ville', requiredField: true),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          initialValue: _city,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded),
-          dropdownColor: Colors.white,
-          items: const [
-            DropdownMenuItem(value: 'Casablanca', child: Text('Casablanca')),
-            DropdownMenuItem(value: 'Rabat', child: Text('Rabat')),
-            DropdownMenuItem(value: 'Tanger', child: Text('Tanger')),
-            DropdownMenuItem(value: 'Marrakech', child: Text('Marrakech')),
-            DropdownMenuItem(value: 'Fes', child: Text('Fes')),
-          ],
-          onChanged: (value) => setState(() => _city = value ?? _city),
-          decoration: _decoration('Choisir une ville'),
-        ),
-      ],
-    );
-  }
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _label('Ville', requiredField: true),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        value: _city,
+        icon: const Icon(Icons.keyboard_arrow_down_rounded),
+        dropdownColor: Colors.white,
+        items: const [
+          DropdownMenuItem(value: 'Casablanca', child: Text('Casablanca')),
+          DropdownMenuItem(value: 'Rabat', child: Text('Rabat')),
+          DropdownMenuItem(value: 'Tanger', child: Text('Tanger')),
+          DropdownMenuItem(value: 'Marrakech', child: Text('Marrakech')),
+          DropdownMenuItem(value: 'Fes', child: Text('Fes')),
+        ],
+        onChanged: (value) => setState(() => _city = value ?? _city),
+        decoration: _decoration('Choisir une ville'),
+      ),
+    ],
+  );
+}
 
   Widget _termsCheckbox() {
     return Row(
