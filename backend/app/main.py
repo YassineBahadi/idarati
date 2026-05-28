@@ -11,6 +11,7 @@ from app.routers.classique_api import procedures_router
 from app.routers.classique_api import requests_router
 from app.routers.suggestions import router as suggestions_router
 from app.database import SessionLocal
+from app.routers.admin_metier import router as admin_metier_router
 from app.services.classique_db import seed_classique_data
 try:
     from app.routers import ia
@@ -41,9 +42,11 @@ app.include_router(documents_router)
 app.include_router(notifications_router)
 app.include_router(admin_router)
 app.include_router(suggestions_router)
+
 if ia is not None:
     app.include_router(ia.router)
 
+app.include_router(admin_metier_router)
 
 @app.on_event("startup")
 def startup() -> None:
