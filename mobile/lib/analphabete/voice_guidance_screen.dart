@@ -1,6 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../services/ia_service.dart';
+import '../services/tts_service.dart';
+import '../services/audio_recorder_service.dart';
 import 'guided_flow_args.dart';
 import 'visual_documents_screen.dart';
 
@@ -16,20 +20,15 @@ class VoiceGuidanceScreen extends StatefulWidget {
 class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  int _step = 0;
-
-  final _messages = const [
-    'اشنو بغيت تدير؟',
-    'سمح ليا. غادي نوريك الوثائق',
-    'تزيد تصوير الوثائق',
-  ];
-
-  final _subtitles = const [
-    'تكلّم معايا باش نعاونك',
-    'تحتاج هاد الوثائق باش تكمل',
-    'تقدر تزيد تصوّر من هنا',
-  ];
-
+  
+  // États
+  bool _isRecording = false;
+  bool _isProcessing = false;
+  bool _isSpeaking = false;
+  IAResponse? _iaResponse;
+  String _currentMessage = "اشنو بغيت تدير؟";
+  String _currentSubtitle = "تكلّم معايا باش نعاونك";
+  
   @override
   void initState() {
     super.initState();
@@ -39,69 +38,123 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
       lowerBound: 0.88,
       upperBound: 1.08,
     )..repeat(reverse: true);
+    
+    // Initialiser TTS
+    TTSService.init();
   }
-
+  
   @override
   void dispose() {
     _controller.dispose();
+    TTSService.stop();
     super.dispose();
   }
-
+  
+  Future<void> _startRecording() async {
+    final hasPermission = await AudioRecorderService.hasPermission();
+    if (!hasPermission) {
+      _showSnack('عذراً، ماعنديش صلاحية للميكروفون');
+      return;
+    }
+    
+    setState(() {
+      _isRecording = true;
+      _currentMessage = "كتسمع فيك...";
+      _currentSubtitle = "تكلّم دابا";
+      _controller.repeat(reverse: true);
+    });
+    
+    await AudioRecorderService.startRecording();
+    
+    // Arrêter automatiquement après 10 secondes
+    Future.delayed(const Duration(seconds: 10), () {
+      if (_isRecording) {
+        _stopRecordingAndProcess();
+      }
+    });
+  }
+  
+  Future<void> _stopRecordingAndProcess() async {
+    if (!_isRecording) return;
+    
+    setState(() {
+      _isRecording = false;
+      _isProcessing = true;
+      _currentMessage = "تالا بينا شوية...";
+      _currentSubtitle = "كتفهم السؤال ديالك";
+    });
+    
+    try {
+      final audioFile = await AudioRecorderService.stopRecording();
+      final response = await IAService.sendAudio(audioFile);
+      
+      if (!mounted) return;
+      
+      setState(() {
+        _iaResponse = response;
+        _isProcessing = false;
+        _currentMessage = response.reponse;
+        _currentSubtitle = "هاد شنو خاصك تدير";
+      });
+      
+      // Faire parler l'assistant
+      await TTSService.speak(response.reponse);
+      
+      // Suivre l'état de la parole
+      _monitorSpeech();
+      
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isProcessing = false;
+        _currentMessage = "عذراً، ما فهمتش. عاود تكلّم؟";
+        _currentSubtitle = "ضغط على الميكروفون باش تهضر";
+      });
+      _showSnack('ما قدرناش نفهمو السؤال. عاود جرب');
+    }
+  }
+  
+  void _monitorSpeech() async {
+    setState(() => _isSpeaking = true);
+    
+    // Vérifier toutes les 200ms si le TTS a fini
+    Future.doWhile(() async {
+      await Future.delayed(const Duration(milliseconds: 200));
+      if (!mounted) return false;
+      final speaking = await TTSService.isSpeaking();
+      if (!speaking && mounted) {
+        setState(() => _isSpeaking = false);
+        return false;
+      }
+      return true;
+    });
+  }
+  
+  void _cancelRecording() async {
+    if (_isRecording) {
+      await AudioRecorderService.cancelRecording();
+      setState(() {
+        _isRecording = false;
+        _currentMessage = "اشنو بغيت تدير؟";
+        _currentSubtitle = "تكلّم معايا باش نعاونك";
+      });
+    }
+  }
+  
+  void _showSnack(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+  
   @override
   Widget build(BuildContext context) {
     final args = ModalRoute.of(context)?.settings.arguments as GuidedFlowArgs?;
-    if (args == null) {
-      return Scaffold(
-        backgroundColor: const Color(0xFFF8FAF9),
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: Colors.grey[100],
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.error_outline,
-                  size: 40,
-                  color: Colors.grey,
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'الخدمة مفقودة',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF1A2E35),
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'عذراً، هاد الخدمة ما كاينةش دابا',
-                style: TextStyle(fontSize: 14, color: Color(0xFF6B7E82)),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('رجوع'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1A7F64),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
+    
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAF9),
       appBar: AppBar(
@@ -109,15 +162,18 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text(
-          args.demarche.categorie.isEmpty
+          args?.demarche.categorie.isEmpty ?? true
               ? 'مرشد صوتي'
-              : args.demarche.categorie,
+              : (args?.demarche.categorie ?? 'خدمة'),
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            TTSService.stop();
+            Navigator.pop(context);
+          },
         ),
       ),
       body: SafeArea(
@@ -126,50 +182,114 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
           child: Column(
             children: [
               const Spacer(),
-              // Animation du micro avec image
-              ScaleTransition(
-                scale: _controller,
-                child: Container(
-                  width: 160,
-                  height: 160,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        const Color(0xFF1A7F64),
-                        const Color(0xFF0D5C48),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF1A7F64).withOpacity(0.4),
-                        blurRadius: 35,
-                        spreadRadius: 12,
+              
+              // Animation du micro avec état
+              GestureDetector(
+                onTap: _isRecording ? _stopRecordingAndProcess : 
+                       (_isProcessing ? null : _startRecording),
+                onLongPressCancel: _cancelRecording,
+                child: ScaleTransition(
+                  scale: _controller,
+                  child: Container(
+                    width: 160,
+                    height: 160,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: _isRecording
+                            ? [Colors.red, Colors.redAccent]
+                            : (_isProcessing
+                                ? [Colors.orange, Colors.orangeAccent]
+                                : [const Color(0xFF1A7F64), const Color(0xFF0D5C48)]),
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                    ],
-                  ),
-                  child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/mic_icon.png',
-                      width: 80,
-                      height: 80,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const Icon(Icons.mic, color: Colors.white, size: 70),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: (_isRecording ? Colors.red : const Color(0xFF1A7F64))
+                              .withOpacity(0.4),
+                          blurRadius: 35,
+                          spreadRadius: 12,
+                        ),
+                      ],
+                    ),
+                    child: ClipOval(
+                      child: Container(
+                        color: Colors.transparent,
+                        child: Icon(
+                          _isRecording ? Icons.stop : 
+                          (_isProcessing ? Icons.hourglass_empty : Icons.mic),
+                          color: Colors.white,
+                          size: 70,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
+              
               const SizedBox(height: 36),
-
+              
+              // Indicateur d'enregistrement/processing
+              if (_isRecording)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 12,
+                        height: 12,
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text('تسجيل...', style: TextStyle(color: Colors.red)),
+                    ],
+                  ),
+                ),
+              
+              if (_isProcessing)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    'جاري المعالجة...',
+                    style: TextStyle(color: Colors.orange),
+                  ),
+                ),
+              
+              if (_isSpeaking)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A7F64).withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.volume_up, size: 16, color: Color(0xFF1A7F64)),
+                      SizedBox(width: 8),
+                      Text('كتقرا الجواب...', style: TextStyle(color: Color(0xFF1A7F64))),
+                    ],
+                  ),
+                ),
+              
+              const SizedBox(height: 20),
+              
               // Message principal
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 16,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(28),
@@ -184,7 +304,7 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
                 child: Column(
                   children: [
                     Text(
-                      _messages[_step],
+                      _currentMessage,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Color(0xFF1A2E35),
@@ -194,7 +314,7 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      _subtitles[_step],
+                      _currentSubtitle,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Color(0xFF6B7E82),
@@ -204,103 +324,92 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
                   ],
                 ),
               ),
+              
               const SizedBox(height: 16),
-
-              // Nom de la démarche
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1A7F64).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  args.demarche.nom,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFF1A7F64),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+              
+              // Afficher la checklist si disponible
+              if (_iaResponse != null && _iaResponse!.checklist.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.grey[200]!),
                   ),
-                ),
-              ),
-
-              const Spacer(),
-
-              // Bouton principal (Simuler voix / Voir papiers)
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: () {
-                    if (_step < _messages.length - 1) {
-                      setState(() => _step++);
-                    } else {
-                      Navigator.pushNamed(
-                        context,
-                        VisualDocumentsScreen.routeName,
-                        arguments: args,
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A7F64),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 24,
-                        height: 24,
-                        child: Image.asset(
-                          'assets/images/voice_icon.png',
-                          errorBuilder: (context, error, stackTrace) => Icon(
-                            _step < _messages.length - 1
-                                ? Icons.play_arrow
-                                : Icons.visibility,
-                            size: 22,
-                            color: Colors.white,
-                          ),
-                        ),
+                      const Text(
+                        '📋 الوثائق المطلوبة:',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                       ),
-                      const SizedBox(width: 12),
-                      Text(
-                        _step < _messages.length - 1
-                            ? 'سماع الصوت'
-                            : 'شوف الوثائق',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                      const SizedBox(height: 8),
+                      ..._iaResponse!.checklist.map((item) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Icon(
+                              item.checked ? Icons.check_circle : Icons.circle_outlined,
+                              size: 18,
+                              color: item.checked ? Colors.green : Colors.grey,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(item.nom)),
+                          ],
                         ),
-                      ),
+                      )),
                     ],
                   ),
                 ),
-              ),
+              
+              const Spacer(),
+              
+              // Bouton Voir les documents
+              if (_iaResponse != null && _iaResponse!.demarcheId != null)
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      TTSService.stop();
+                      if (args != null) {
+                        Navigator.pushNamed(
+                          context,
+                          VisualDocumentsScreen.routeName,
+                          arguments: args,
+                        );
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1A7F64),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.visibility, color: Colors.white),
+                        SizedBox(width: 12),
+                        Text(
+                          'شوف الوثائق و الاجراءات',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              
               const SizedBox(height: 12),
-
-              // Bouton secondaire (Choisir avec la main)
+              
+              // Bouton Re-parler
               SizedBox(
                 width: double.infinity,
                 height: 52,
                 child: OutlinedButton(
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    VisualDocumentsScreen.routeName,
-                    arguments: args,
-                  ),
+                  onPressed: _isRecording || _isProcessing ? null : _startRecording,
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(
-                      color: Color(0xFF1A7F64),
-                      width: 1.5,
-                    ),
+                    side: const BorderSide(color: Color(0xFF1A7F64), width: 1.5),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
                     ),
@@ -308,26 +417,18 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 22,
-                        height: 22,
-                        child: Image.asset(
-                          'assets/images/hand_icon.png',
-                          errorBuilder: (context, error, stackTrace) =>
-                              const Icon(
-                                Icons.touch_app,
-                                size: 20,
-                                color: Color(0xFF1A7F64),
-                              ),
-                        ),
+                      Icon(
+                        Icons.refresh,
+                        size: 20,
+                        color: _isRecording || _isProcessing ? Colors.grey : const Color(0xFF1A7F64),
                       ),
                       const SizedBox(width: 10),
-                      const Text(
-                        'ختار بالإيد',
+                      Text(
+                        'عاود تكلّم',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF1A7F64),
+                          color: _isRecording || _isProcessing ? Colors.grey : const Color(0xFF1A7F64),
                         ),
                       ),
                     ],
