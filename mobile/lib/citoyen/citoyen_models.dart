@@ -234,6 +234,44 @@ class DemandeCitoyen {
   }
 }
 
+class SuggestionCitoyen {
+  final int id;
+  final int? demarcheId;
+  final String title;
+  final String description;
+  final String reason;
+  final int priority;
+  final String type;
+  final bool isRead;
+  final String icon;
+
+  const SuggestionCitoyen({
+    required this.id,
+    this.demarcheId,
+    required this.title,
+    required this.description,
+    required this.reason,
+    required this.priority,
+    required this.type,
+    required this.isRead,
+    required this.icon,
+  });
+
+  factory SuggestionCitoyen.fromJson(Map<String, dynamic> json) {
+    return SuggestionCitoyen(
+      id: json['id'] as int? ?? 0,
+      demarcheId: (json['demarche_id'] ?? json['procedure_id']) as int?,
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      reason: json['reason'] as String? ?? '',
+      priority: json['priority'] as int? ?? 0,
+      type: json['type'] as String? ?? 'procedure',
+      isRead: json['is_read'] as bool? ?? false,
+      icon: json['icon'] as String? ?? 'procedure',
+    );
+  }
+}
+
 class NotificationCitoyen {
   final int id;
   final String message;
