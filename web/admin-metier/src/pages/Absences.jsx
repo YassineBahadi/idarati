@@ -1,18 +1,16 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { UserX, Phone, RefreshCw, MessageSquare, Calendar } from 'lucide-react';
-import { PageWrapper, Btn, BtnGold, Modal, Badge } from '../components/ui/index';
+import { PageWrapper, Btn, BtnGold, Modal } from '../components/ui/index';
+import { getAbsences, replanifierRdv, envoyerNotification } from '../services/api';
 
 const motifs = [
-  'Problème de transport',
-  'Urgence familiale',
-  'Maladie',
-  'Oubli du rendez-vous',
-  'Documents manquants',
-  'Autre',
+  'Problème de transport', 'Urgence familiale',
+  'Maladie', 'Oubli du rendez-vous', 'Documents manquants', 'Autre',
 ];
 
-export default function Absences({ rdvs = [], updateRdvStatut }) {
-  const absents = rdvs.filter((r) => r.statut === 'absent');
+export default function Absences() {
+  const [absents, setAbsents]     = useState([]);
+  const [loading, setLoading]     = useState(true);
   const [selected, setSelected]   = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [modalType, setModalType] = useState('');
@@ -21,6 +19,20 @@ export default function Absences({ rdvs = [], updateRdvStatut }) {
   const [newHeure, setNewHeure]   = useState('');
   const [message, setMessage]     = useState('');
   const [successes, setSuccesses] = useState([]);
+
+  useEffect(() => {
+    const fetchAbsents = async () => {
+      try {
+        const data = await getAbsences();
+        setAbsents(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error('Erreur:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchAbsents();
+  }, []);
 
   const openModal = (rdv, type) => {
     setSelected(rdv);
@@ -31,24 +43,41 @@ export default function Absences({ rdvs = [], updateRdvStatut }) {
     setNewHeure('');
     setMessage(
       type === 'notifier'
-        ? `Bonjour ${rdv.citoyen}, nous avons noté votre absence au RDV de ${rdv.heure}. Merci de reprendre contact.`
+        ? `Bonjour, nous avons noté votre absence au RDV de ${rdv.heure}. Merci de reprendre contact.`
         : ''
     );
   };
 
-  const confirmer = () => {
+  const confirmer = async () => {
     if (!selected) return;
-    const msg = modalType === 'replanifier'
-      ? `Rendez-vous replanifié pour ${selected.citoyen} — ${newDate} à ${newHeure}`
-      : `Notification envoyée à ${selected.citoyen}`;
-    if (modalType === 'replanifier') {
-      updateRdvStatut(selected.id, 'confirme');
+    try {
+      if (modalType === 'replanifier') {
+        await replanifierRdv(selected.id, newDate, newHeure);
+        setAbsents((prev) => prev.filter((r) => r.id !== selected.id));
+        setSuccesses((prev) => [...prev,
+          `Rendez-vous replanifié pour ${selected.citoyen} — ${newDate} à ${newHeure}`]);
+      } else {
+        await envoyerNotification(selected.citoyen_id, message, 'ABSENCE');
+        setSuccesses((prev) => [...prev, `Notification envoyée à ${selected.citoyen}`]);
+      }
+      setShowModal(false);
+      setSelected(null);
+      setTimeout(() => setSuccesses((prev) => prev.slice(1)), 4000);
+    } catch (err) {
+      console.error('Erreur:', err);
     }
-    setSuccesses((prev) => [...prev, msg]);
-    setShowModal(false);
-    setSelected(null);
-    setTimeout(() => setSuccesses((prev) => prev.slice(1)), 4000);
   };
+
+  if (loading) {
+    return (
+      <PageWrapper>
+        <div className="flex items-center justify-center py-20">
+          <div className="w-10 h-10 rounded-full border-4 animate-spin mx-auto"
+            style={{ borderColor: '#005C39', borderTopColor: 'transparent' }} />
+        </div>
+      </PageWrapper>
+    );
+  }
 
   return (
     <PageWrapper>
@@ -68,7 +97,7 @@ export default function Absences({ rdvs = [], updateRdvStatut }) {
         <div>
           <p className="text-2xl font-semibold" style={{ color: '#8b1a1a' }}>{absents.length}</p>
           <p className="text-sm" style={{ color: '#8b1a1a', opacity: 0.75 }}>
-            absence{absents.length > 1 ? 's' : ''} à gérer aujourd'hui
+            absence{absents.length > 1 ? 's' : ''} à gérer
           </p>
         </div>
       </div>
@@ -91,16 +120,14 @@ export default function Absences({ rdvs = [], updateRdvStatut }) {
                   <div className="flex items-center gap-3 flex-1">
                     <div className="w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0"
                       style={{ background: '#fef0f0', color: '#8b1a1a', border: '1px solid #f7c1c1' }}>
-                      {rdv.citoyen.split(' ').map((n) => n[0]).join('').slice(0, 2)}
+                      {rdv.citoyen?.split(' ').map((n) => n[0]).join('').slice(0, 2)}
                     </div>
                     <div>
                       <p className="font-medium text-sm" style={{ color: '#1a2e24' }}>{rdv.citoyen}</p>
                       <p className="text-xs" style={{ color: '#7a9e8a' }}>{rdv.demarche}</p>
                       <div className="flex items-center gap-3 mt-0.5 flex-wrap">
                         <span className="text-xs px-1.5 py-0.5 rounded"
-                          style={{ background: '#e0ede7', color: '#7a9e8a' }}>
-                          {rdv.cin}
-                        </span>
+                          style={{ background: '#e0ede7', color: '#7a9e8a' }}>{rdv.cin}</span>
                         <span className="flex items-center gap-1 text-xs" style={{ color: '#7a9e8a' }}>
                           <Phone size={10} /> {rdv.telephone}
                         </span>
@@ -111,7 +138,6 @@ export default function Absences({ rdvs = [], updateRdvStatut }) {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 sm:ml-auto flex-wrap">
-                    <Badge statut="absent" />
                     <BtnGold onClick={() => openModal(rdv, 'replanifier')} icon={RefreshCw} size="sm">
                       Replanifier
                     </BtnGold>
@@ -126,18 +152,14 @@ export default function Absences({ rdvs = [], updateRdvStatut }) {
         )}
       </div>
 
-      {/* Modal Replanifier */}
-      <Modal
-        open={showModal && modalType === 'replanifier' && selected !== null}
+      <Modal open={showModal && modalType === 'replanifier' && selected !== null}
         onClose={() => { setShowModal(false); setSelected(null); }}
-        title="Replanifier le rendez-vous"
-        width="480px"
-      >
+        title="Replanifier le rendez-vous" width="480px">
         {selected && (
           <div className="space-y-4">
             <div className="p-3 rounded-xl text-sm" style={{ background: '#F4F7F5' }}>
               <p className="font-medium" style={{ color: '#1a2e24' }}>{selected.citoyen}</p>
-              <p style={{ color: '#7a9e8a' }}>{selected.demarche} · RDV initial à {selected.heure}</p>
+              <p style={{ color: '#7a9e8a' }}>{selected.demarche} · RDV à {selected.heure}</p>
             </div>
             <div>
               <label className="block text-xs font-medium mb-1.5" style={{ color: '#005C39' }}>
@@ -146,20 +168,24 @@ export default function Absences({ rdvs = [], updateRdvStatut }) {
               <select value={motif} onChange={(e) => setMotif(e.target.value)}
                 className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
                 style={{ borderColor: '#e0ede7' }}>
-                <option value="">Sélectionner un motif...</option>
+                <option value="">Sélectionner...</option>
                 {motifs.map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium mb-1.5" style={{ color: '#005C39' }}>Nouvelle date</label>
+                <label className="block text-xs font-medium mb-1.5" style={{ color: '#005C39' }}>
+                  Nouvelle date
+                </label>
                 <input type="date" value={newDate}
                   onChange={(e) => setNewDate(e.target.value)}
                   className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
                   style={{ borderColor: '#e0ede7' }} />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1.5" style={{ color: '#005C39' }}>Nouveau créneau</label>
+                <label className="block text-xs font-medium mb-1.5" style={{ color: '#005C39' }}>
+                  Nouveau créneau
+                </label>
                 <select value={newHeure} onChange={(e) => setNewHeure(e.target.value)}
                   className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
                   style={{ borderColor: '#e0ede7' }}>
@@ -170,23 +196,21 @@ export default function Absences({ rdvs = [], updateRdvStatut }) {
                 </select>
               </div>
             </div>
-            <div className="flex gap-3 justify-end pt-2">
-              <Btn variant="secondary" onClick={() => { setShowModal(false); setSelected(null); }}>Annuler</Btn>
+            <div className="flex gap-3 justify-end">
+              <Btn variant="secondary" onClick={() => { setShowModal(false); setSelected(null); }}>
+                Annuler
+              </Btn>
               <BtnGold onClick={confirmer} disabled={!newDate || !newHeure} icon={RefreshCw}>
-                Confirmer replanification
+                Confirmer
               </BtnGold>
             </div>
           </div>
         )}
       </Modal>
 
-      {/* Modal Notifier */}
-      <Modal
-        open={showModal && modalType === 'notifier' && selected !== null}
+      <Modal open={showModal && modalType === 'notifier' && selected !== null}
         onClose={() => { setShowModal(false); setSelected(null); }}
-        title="Envoyer une notification"
-        width="480px"
-      >
+        title="Envoyer une notification" width="480px">
         {selected && (
           <div className="space-y-4">
             <div className="p-3 rounded-xl text-sm" style={{ background: '#F4F7F5' }}>
@@ -194,14 +218,18 @@ export default function Absences({ rdvs = [], updateRdvStatut }) {
               <p style={{ color: '#7a9e8a' }}>{selected.telephone}</p>
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: '#005C39' }}>Message</label>
+              <label className="block text-xs font-medium mb-1.5" style={{ color: '#005C39' }}>
+                Message
+              </label>
               <textarea value={message} onChange={(e) => setMessage(e.target.value)}
                 rows={4}
                 className="w-full text-sm px-3 py-2 rounded-xl border outline-none resize-none"
                 style={{ borderColor: '#e0ede7' }} />
             </div>
             <div className="flex gap-3 justify-end">
-              <Btn variant="secondary" onClick={() => { setShowModal(false); setSelected(null); }}>Annuler</Btn>
+              <Btn variant="secondary" onClick={() => { setShowModal(false); setSelected(null); }}>
+                Annuler
+              </Btn>
               <BtnGold onClick={confirmer} icon={MessageSquare}>Envoyer</BtnGold>
             </div>
           </div>

@@ -1,155 +1,205 @@
-import { Calendar, Users, FileText, Bell, CheckCircle, XCircle, Clock, TrendingUp } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Calendar, FileText, CheckCircle, XCircle, TrendingUp } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { statsJour, statsGraphique, rendezVous, dossiers, statutColors } from '../data/mockData';
-import { StatCard, Badge, PageWrapper } from '../components/ui';
+import { StatCard, Badge, PageWrapper } from '../components/ui/index';
+import { getStats, getRendezVous, getDossiers } from '../services/api';
 import { useNavigate } from 'react-router-dom';
-
-const CustomTooltip = ({ active, payload, label }) => {
-  if (active && payload?.length) {
-    return (
-      <div className="card p-3 text-xs shadow-lg">
-        <p className="font-medium mb-1" style={{ color: '#005C39' }}>{label}</p>
-        {payload.map((p) => (
-          <p key={p.name} style={{ color: p.color }}>
-            {p.name === 'dossiers' ? 'Dossiers' : 'RDV'}: <strong>{p.value}</strong>
-          </p>
-        ))}
-      </div>
-    );
-  }
-  return null;
-};
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const prochains = rendezVous.filter((r) => r.statut === 'confirme').slice(0, 4);
+  const [stats, setStats]     = useState(null);
+  const [rdvs, setRdvs]       = useState([]);
+  const [dossiers, setDossiers] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchAll = async () => {
+      try {
+        const [statsData, rdvsData, dossiersData] = await Promise.all([
+          getStats(),
+          getRendezVous(),
+          getDossiers(),
+        ]);
+        setStats(statsData);
+        setRdvs(Array.isArray(rdvsData) ? rdvsData : []);
+        setDossiers(Array.isArray(dossiersData) ? dossiersData : []);
+      } catch (err) {
+        console.error('Erreur chargement dashboard:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchAll();
+  }, []);
+
+  const prochains = rdvs.filter((r) => r.statut === 'PLANIFIE').slice(0, 4);
   const dossiersRecents = dossiers.slice(0, 5);
+
+  if (loading) {
+    return (
+      <PageWrapper>
+        <div className="flex items-center justify-center py-20">
+          <div className="text-center">
+            <div className="w-10 h-10 rounded-full border-4 border-t-transparent animate-spin mx-auto mb-4"
+              style={{ borderColor: '#005C39', borderTopColor: 'transparent' }} />
+            <p className="text-sm" style={{ color: '#7a9e8a' }}>Chargement...</p>
+          </div>
+        </div>
+      </PageWrapper>
+    );
+  }
 
   return (
     <PageWrapper>
       {/* Welcome */}
-      <div
-        className="rounded-2xl p-6 flex items-center justify-between"
-        style={{ background: 'linear-gradient(135deg, #005C39 0%, #1B4332 100%)' }}
-      >
+      <div className="rounded-2xl p-6 flex items-center justify-between"
+        style={{ background: 'linear-gradient(135deg, #005C39 0%, #1B4332 100%)' }}>
         <div>
           <p className="text-sm mb-1" style={{ color: 'rgba(197,160,89,0.9)' }}>Bonjour 👋</p>
-          <h2 className="text-xl font-semibold text-white" style={{ fontFamily: "'Playfair Display', serif" }}>
+          <h2 className="text-xl font-semibold text-white"
+            style={{ fontFamily: "'Playfair Display', serif" }}>
             Tableau de bord — Agence Casablanca Centre
           </h2>
           <p className="text-sm mt-1" style={{ color: 'rgba(255,255,255,0.6)' }}>
-            {statsJour.rdvTotal} rendez-vous aujourd'hui · {statsJour.dossiersPendants} dossiers en attente
+            {stats?.rdv_total || 0} rendez-vous aujourd'hui · {stats?.dossiers_en_attente || 0} dossiers en attente
           </p>
         </div>
-        <div
-          className="hidden md:flex items-center justify-center w-16 h-16 rounded-2xl"
-          style={{ background: 'rgba(197,160,89,0.2)' }}
-        >
+        <div className="hidden md:flex items-center justify-center w-16 h-16 rounded-2xl"
+          style={{ background: 'rgba(197,160,89,0.2)' }}>
           <TrendingUp size={28} style={{ color: '#C5A059' }} />
         </div>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={Calendar} label="RDV du jour" value={statsJour.rdvTotal} color="#005C39" sub="programmés" />
-        <StatCard icon={CheckCircle} label="Présents" value={statsJour.rdvPresents} color="#16a34a" sub="validés" />
-        <StatCard icon={XCircle} label="Absents" value={statsJour.rdvAbsents} color="#dc2626" sub="à replanifier" />
-        <StatCard icon={FileText} label="Dossiers traités" value={statsJour.dossiersTraites} color="#C5A059" sub="cette semaine" />
+        <StatCard icon={Calendar} label="RDV du jour"
+          value={stats?.rdv_total || 0} color="#005C39" sub="programmés" />
+        <StatCard icon={CheckCircle} label="Présents"
+          value={stats?.rdv_presents || 0} color="#16a34a" sub="validés" />
+        <StatCard icon={XCircle} label="Absents"
+          value={stats?.rdv_absents || 0} color="#dc2626" sub="à replanifier" />
+        <StatCard icon={FileText} label="Dossiers traités"
+          value={stats?.dossiers_traites || 0} color="#C5A059" sub="total" />
       </div>
 
-      {/* Chart + prochains RDV */}
+      {/* Prochains RDV */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        {/* Chart */}
         <div className="card p-5 lg:col-span-3">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-sm" style={{ color: '#005C39' }}>Activité de la semaine</h3>
-            <div className="flex items-center gap-4 text-xs" style={{ color: '#7a9e8a' }}>
-              <span className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-sm inline-block" style={{ background: '#005C39' }} />
-                Dossiers
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-sm inline-block" style={{ background: '#C5A059' }} />
-                RDV
-              </span>
-            </div>
-          </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={statsGraphique} barSize={10} barGap={4}>
-              <XAxis dataKey="jour" tick={{ fontSize: 11, fill: '#7a9e8a' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: '#7a9e8a' }} axisLine={false} tickLine={false} />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(0,92,57,0.04)' }} />
-              <Bar dataKey="dossiers" fill="#005C39" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="rdv" fill="#C5A059" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Prochains RDV */}
-        <div className="card p-5 lg:col-span-2">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-sm" style={{ color: '#005C39' }}>Prochains rendez-vous</h3>
-            <button
-              onClick={() => navigate('/rendez-vous')}
-              className="text-xs font-medium transition-colors hover:underline"
-              style={{ color: '#C5A059' }}
-            >
-              Voir tous
-            </button>
-          </div>
-          <div className="space-y-3">
-            {prochains.map((rdv) => (
-              <div key={rdv.id} className="flex items-center gap-3 p-2.5 rounded-xl" style={{ background: '#F4F7F5' }}>
-                <div
-                  className="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center text-xs font-semibold"
-                  style={{ background: '#005C39', color: 'white' }}
-                >
-                  {rdv.heure}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium truncate" style={{ color: '#1a2e24' }}>{rdv.citoyen}</p>
-                  <p className="text-xs truncate" style={{ color: '#7a9e8a' }}>{rdv.demarche}</p>
-                </div>
+          <h3 className="font-semibold text-sm mb-4" style={{ color: '#005C39' }}>
+            Statistiques des dossiers
+          </h3>
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { label: 'En attente', value: dossiers.filter(d => d.statut === 'EN_ATTENTE').length, color: '#92630a' },
+              { label: 'En traitement', value: dossiers.filter(d => d.statut === 'EN_COURS').length, color: '#0d4c82' },
+              { label: 'Approuvés', value: dossiers.filter(d => d.statut === 'ACCEPTEE').length, color: '#155724' },
+            ].map((s) => (
+              <div key={s.label} className="p-4 rounded-xl text-center"
+                style={{ background: '#F4F7F5' }}>
+                <p className="text-2xl font-semibold" style={{ color: s.color }}>{s.value}</p>
+                <p className="text-xs mt-1" style={{ color: '#7a9e8a' }}>{s.label}</p>
               </div>
             ))}
           </div>
+        </div>
+
+        <div className="card p-5 lg:col-span-2">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-sm" style={{ color: '#005C39' }}>
+              Prochains rendez-vous
+            </h3>
+            <button onClick={() => navigate('/rendez-vous')}
+              className="text-xs font-medium hover:underline"
+              style={{ color: '#C5A059' }}>
+              Voir tous
+            </button>
+          </div>
+          {prochains.length === 0 ? (
+            <p className="text-sm text-center py-6" style={{ color: '#7a9e8a' }}>
+              Aucun rendez-vous aujourd'hui
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {prochains.map((rdv) => (
+                <div key={rdv.id} className="flex items-center gap-3 p-2.5 rounded-xl"
+                  style={{ background: '#F4F7F5' }}>
+                  <div className="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center text-xs font-semibold"
+                    style={{ background: '#005C39', color: 'white' }}>
+                    {rdv.heure}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium truncate" style={{ color: '#1a2e24' }}>
+                      {rdv.citoyen}
+                    </p>
+                    <p className="text-xs truncate" style={{ color: '#7a9e8a' }}>
+                      {rdv.demarche}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Dossiers récents */}
       <div className="card p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold text-sm" style={{ color: '#005C39' }}>Dossiers récents</h3>
-          <button
-            onClick={() => navigate('/dossiers')}
+          <h3 className="font-semibold text-sm" style={{ color: '#005C39' }}>
+            Dossiers récents
+          </h3>
+          <button onClick={() => navigate('/dossiers')}
             className="text-xs font-medium hover:underline"
-            style={{ color: '#C5A059' }}
-          >
+            style={{ color: '#C5A059' }}>
             Voir tous
           </button>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr style={{ borderBottom: '1px solid #e0ede7' }}>
-                {['Citoyen', 'CIN', 'Démarche', 'Date dépôt', 'Statut'].map((h) => (
-                  <th key={h} className="text-left pb-3 text-xs font-medium" style={{ color: '#7a9e8a' }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {dossiersRecents.map((d) => (
-                <tr key={d.id} className="table-row" style={{ borderBottom: '1px solid #F4F7F5' }}>
-                  <td className="py-3 font-medium text-xs" style={{ color: '#1a2e24' }}>{d.citoyen}</td>
-                  <td className="py-3 text-xs" style={{ color: '#7a9e8a' }}>{d.cin}</td>
-                  <td className="py-3 text-xs" style={{ color: '#1a2e24' }}>{d.demarche}</td>
-                  <td className="py-3 text-xs" style={{ color: '#7a9e8a' }}>{d.dateDepot}</td>
-                  <td className="py-3"><Badge statut={d.statut} /></td>
+        {dossiersRecents.length === 0 ? (
+          <p className="text-sm text-center py-6" style={{ color: '#7a9e8a' }}>
+            Aucun dossier disponible
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr style={{ borderBottom: '1px solid #e0ede7' }}>
+                  {['Citoyen', 'CIN', 'Démarche', 'Date', 'Statut'].map((h) => (
+                    <th key={h} className="text-left pb-3 text-xs font-medium"
+                      style={{ color: '#7a9e8a' }}>{h}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {dossiersRecents.map((d) => (
+                  <tr key={d.id} className="table-row"
+                    style={{ borderBottom: '1px solid #F4F7F5' }}>
+                    <td className="py-3 font-medium text-xs" style={{ color: '#1a2e24' }}>
+                      {d.citoyen}
+                    </td>
+                    <td className="py-3 text-xs" style={{ color: '#7a9e8a' }}>{d.cin}</td>
+                    <td className="py-3 text-xs" style={{ color: '#1a2e24' }}>{d.demarche}</td>
+                    <td className="py-3 text-xs" style={{ color: '#7a9e8a' }}>
+                      {d.date_creation ? d.date_creation.slice(0, 10) : '-'}
+                    </td>
+                    <td className="py-3">
+                      <span className="px-2 py-0.5 rounded-full text-xs font-medium"
+                        style={{
+                          background: d.statut === 'ACCEPTEE' ? '#eaf6ef' :
+                                      d.statut === 'EN_ATTENTE' ? '#fff8e1' :
+                                      d.statut === 'REFUSEE' ? '#fef0f0' : '#e8f4fd',
+                          color: d.statut === 'ACCEPTEE' ? '#155724' :
+                                 d.statut === 'EN_ATTENTE' ? '#92630a' :
+                                 d.statut === 'REFUSEE' ? '#8b1a1a' : '#0d4c82',
+                        }}>
+                        {d.statut}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </PageWrapper>
   );
