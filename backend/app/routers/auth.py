@@ -49,6 +49,9 @@ class UserUpdateRequest(BaseModel):
     mode_interface: str | None = None
 
 
+REQUIRED_PROFILE_FIELDS = {"nom", "prenom", "cin", "telephone", "email"}
+
+
 def get_db():
     db = SessionLocal()
     try:
@@ -262,6 +265,11 @@ def me(current_user: User = Depends(get_current_user)):
 users_router = APIRouter(prefix="/users", tags=["Utilisateurs"])
 
 
+@users_router.get("/me")
+def users_me(current_user: User = Depends(get_current_user)):
+    return public_user(current_user)
+
+
 @users_router.put("/me")
 def update_me(
     payload: UserUpdateRequest,
@@ -279,6 +287,17 @@ def update_me(
         updates["cin"] = updates["cin"].strip().upper()
     if "telephone" in updates:
         updates["telephone"] = updates["telephone"].strip()
+    for key in ("nom", "prenom", "ville", "adresse"):
+        if key in updates and isinstance(updates[key], str):
+            updates[key] = updates[key].strip()
+
+    for key in REQUIRED_PROFILE_FIELDS:
+        if key in updates and not updates[key]:
+            raise HTTPException(status_code=422, detail=f"{key} obligatoire")
+
+    if "email" in updates and "@" not in updates["email"]:
+        raise HTTPException(status_code=422, detail="Email invalide")
+
     conflict_filters = []
     if "email" in updates:
         conflict_filters.append(User.email == updates["email"])

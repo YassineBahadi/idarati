@@ -15,6 +15,7 @@ from .checklist_item import ChecklistItem
 from .request_document import RequestDocument
 from .intention import Intention
 from .template_reponse import TemplateReponse
+from .suggestion import Suggestion
 
 __all__ = [
     "User",
@@ -36,5 +37,6 @@ __all__ = [
     "ChecklistItem",
     "RequestDocument",
     "Intention",
-    "TemplateReponse"
+    "TemplateReponse",
+    "Suggestion",
     ]
