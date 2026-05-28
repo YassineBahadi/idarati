@@ -12,9 +12,14 @@ import 'analphabete/visual_documents_screen.dart';
 import 'analphabete/visual_tracking_screen.dart';
 import 'analphabete/voice_guidance_screen.dart';
 import 'citoyen/citoyen_classique_screen.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 void main() {
   runApp(const IdaratiApp());
+
+  Future<void> requestPermissions() async {
+  await Permission.microphone.request();
+  }
 }
 
 class IdaratiApp extends StatelessWidget {
