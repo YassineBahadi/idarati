@@ -38,6 +38,7 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
   List<DemandeCitoyen> _demandes = [];
   List<CoffreDocument> _documents = [];
   List<NotificationCitoyen> _notifications = [];
+  List<SuggestionCitoyen> _suggestions = [];
   List<CreneauRdv> _creneaux = [];
   List<RendezVousCitoyen> _rendezVous = [];
   final Set<String> _checkedDocs = {};
@@ -76,6 +77,7 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       final demandes = await _api.getDemandes();
       final documents = await _api.getDocuments();
       final notifications = await _api.getNotifications();
+      final suggestions = await _api.getSuggestions();
       if (!mounted) return;
       setState(() {
         _demarches = demarches;
@@ -85,6 +87,7 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
         _demandes = demandes;
         _documents = documents;
         _notifications = notifications;
+        _suggestions = suggestions;
         _rendezVous = rendezVous;
         _creneaux = creneaux;
         if (_creneaux.isNotEmpty &&
@@ -508,7 +511,21 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
   }
 
   Future<void> _showProfileEditor() async {
-    final user = AuthSession.user ?? {};
+    Map<String, dynamic> user = AuthSession.user ?? {};
+    try {
+      user = await AuthApiClient().me();
+      AuthSession.user = user;
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) {
+        _showSnack(
+          ApiErrorMessages.from(
+            error,
+            fallback: 'Impossible de charger le profil',
+          ),
+        );
+      }
+    }
     final nomController = TextEditingController(text: '${user['nom'] ?? ''}');
     final prenomController = TextEditingController(
       text: '${user['prenom'] ?? ''}',
@@ -520,37 +537,73 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       text: '${user['telephone'] ?? ''}',
     );
     final cinController = TextEditingController(text: '${user['cin'] ?? ''}');
+    final villeController = TextEditingController(
+      text: '${user['ville'] ?? ''}',
+    );
+    final adresseController = TextEditingController(
+      text: '${user['adresse'] ?? ''}',
+    );
     var saving = false;
+    String? formError;
 
-    await showModalBottomSheet<void>(
+    final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             Future<void> save() async {
+              final nom = nomController.text.trim();
+              final prenom = prenomController.text.trim();
+              final email = emailController.text.trim();
+              final telephone = telephoneController.text.trim();
+              final cin = cinController.text.trim().toUpperCase();
+              final ville = villeController.text.trim();
+              final adresse = adresseController.text.trim();
+
+              if (nom.isEmpty ||
+                  prenom.isEmpty ||
+                  email.isEmpty ||
+                  telephone.isEmpty ||
+                  cin.isEmpty) {
+                setSheetState(() {
+                  formError =
+                      'Nom, prenom, email, telephone et CIN sont obligatoires.';
+                });
+                return;
+              }
+              if (!email.contains('@')) {
+                setSheetState(() => formError = 'Email invalide.');
+                return;
+              }
               setSheetState(() => saving = true);
               try {
                 final response = await AuthApiClient().updateMe({
-                  'nom': nomController.text.trim(),
-                  'prenom': prenomController.text.trim(),
-                  'email': emailController.text.trim(),
-                  'telephone': telephoneController.text.trim(),
-                  'cin': cinController.text.trim(),
+                  'nom': nom,
+                  'prenom': prenom,
+                  'email': email,
+                  'telephone': telephone,
+                  'cin': cin,
+                  'ville': ville,
+                  'adresse': adresse,
                 });
                 if (response['access_token'] is String) {
                   AuthSession.saveAuth(response);
                 } else if (response['user'] is Map<String, dynamic>) {
                   AuthSession.user = response['user'] as Map<String, dynamic>;
                 }
-                if (!mounted) return;
-                Navigator.pop(context);
-                setState(() {});
-                _showSnack('Profil mis a jour');
-              } catch (_) {
-                if (mounted) _showSnack('Modification impossible');
-              } finally {
-                setSheetState(() => saving = false);
+                if (!context.mounted) return;
+                Navigator.of(context).pop(true);
+              } catch (error) {
+                if (mounted && context.mounted) {
+                  setSheetState(() {
+                    formError = ApiErrorMessages.from(
+                      error,
+                      fallback: 'Modification impossible',
+                    );
+                    saving = false;
+                  });
+                }
               }
             }
 
@@ -573,6 +626,18 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
                     _profileField('Email', emailController),
                     _profileField('Telephone', telephoneController),
                     _profileField('CIN', cinController),
+                    _profileField('Ville', villeController),
+                    _profileField('Adresse', adresseController),
+                    if (formError != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        formError!,
+                        style: const TextStyle(
+                          color: Colors.red,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
@@ -598,6 +663,23 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
         );
       },
     );
+    if (saved == true && mounted) {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {});
+        _showSnack('Profil mis a jour');
+      });
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    nomController.dispose();
+    prenomController.dispose();
+    emailController.dispose();
+    telephoneController.dispose();
+    cinController.dispose();
+    villeController.dispose();
+    adresseController.dispose();
   }
 
   Widget _profileField(String label, TextEditingController controller) {
@@ -778,6 +860,10 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       children: [
         _profileHeader(),
         const SizedBox(height: 14),
+        if (_suggestions.isNotEmpty) ...[
+          _suggestionsSection(),
+          const SizedBox(height: 18),
+        ],
         TextField(
           controller: _searchController,
           onSubmitted: (value) {
@@ -822,6 +908,67 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
         ),
       ],
     );
+  }
+
+  Widget _suggestionsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text('Suggestions pour vous', style: _titleStyle),
+            const Spacer(),
+            IconButton(
+              tooltip: 'Recalculer',
+              onPressed: () async {
+                try {
+                  final refreshed = await _api.refreshSuggestions();
+                  if (!mounted) return;
+                  setState(() => _suggestions = refreshed);
+                } catch (_) {
+                  _showSnack('Suggestions indisponibles');
+                }
+              },
+              icon: const Icon(Icons.refresh, color: AppColors.highlight),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 148,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _suggestions.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              return _SuggestionCard(
+                suggestion: _suggestions[index],
+                onTap: () => _openSuggestion(_suggestions[index]),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _openSuggestion(SuggestionCitoyen suggestion) {
+    final demarcheId = suggestion.demarcheId;
+    if (demarcheId == null) {
+      _showSnack(suggestion.reason.isEmpty ? suggestion.title : suggestion.reason);
+      return;
+    }
+    final matches = _demarches.where((item) => item.id == demarcheId);
+    if (matches.isEmpty) {
+      _searchController.text = suggestion.title;
+      setState(() => _tab = 1);
+      _load(query: suggestion.title);
+      return;
+    }
+    setState(() {
+      _selectedDemarche = matches.first;
+      _tab = suggestion.type == 'appointment' ? 2 : 1;
+    });
   }
 
   Widget _buildDemarches() {
@@ -1459,6 +1606,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
   Widget _profileHeader() {
     final prenom = AuthSession.user?['prenom'] as String? ?? 'citoyen';
     final nom = AuthSession.user?['nom'] as String? ?? '';
+    final telephone = AuthSession.user?['telephone'] as String? ?? '';
+    final email = AuthSession.user?['email'] as String? ?? '';
+    final ville = AuthSession.user?['ville'] as String? ?? '';
     return _card(
       color: AppColors.backgroundTop,
       child: Column(
@@ -1509,6 +1659,43 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
           Text(
             nom.isEmpty ? 'Citoyen lettre' : '$nom - Citoyen lettre',
             style: const TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (telephone.isNotEmpty)
+                _profileChip(Icons.phone_outlined, telephone),
+              if (email.isNotEmpty) _profileChip(Icons.email_outlined, email),
+              if (ville.isNotEmpty)
+                _profileChip(Icons.location_city_outlined, ville),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _profileChip(IconData icon, String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white, size: 14),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
       ),
@@ -1705,6 +1892,96 @@ class _ActionTile extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _SuggestionCard extends StatelessWidget {
+  const _SuggestionCard({required this.suggestion, required this.onTap});
+
+  final SuggestionCitoyen suggestion;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Container(
+        width: 250,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE0EAE3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.highlight.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    _suggestionIcon(suggestion.icon),
+                    color: AppColors.highlight,
+                    size: 21,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  suggestion.type,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              suggestion.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _titleStyle,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              suggestion.reason.isEmpty
+                  ? suggestion.description
+                  : suggestion.reason,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _subtitleStyle,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+IconData _suggestionIcon(String icon) {
+  switch (icon) {
+    case 'calendar':
+      return Icons.calendar_month_outlined;
+    case 'id_card':
+      return Icons.credit_card;
+    case 'passport':
+      return Icons.travel_explore;
+    case 'car':
+      return Icons.directions_car;
+    case 'location':
+      return Icons.location_on_outlined;
+    case 'tracking':
+      return Icons.track_changes;
+    default:
+      return Icons.auto_awesome_outlined;
   }
 }
 

@@ -1,5 +1,4 @@
 from alembic import op
-import sqlalchemy as sa
 
 
 revision = "20260524_create_required_documents_table"
@@ -9,18 +8,19 @@ depends_on = None
 
 
 def upgrade():
-    op.create_table(
-        "required_documents",
-        sa.Column("id", sa.Integer, primary_key=True),
-        sa.Column(
-            "demarche_id",
-            sa.Integer,
-            sa.ForeignKey("demarches.id", ondelete="CASCADE")
-        ),
-        sa.Column("nom", sa.String(150), nullable=False),
-        sa.Column("ordre", sa.Integer, nullable=False, server_default="1"),
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS required_documents (
+            id SERIAL PRIMARY KEY,
+            demarche_id INTEGER REFERENCES demarches(id) ON DELETE CASCADE,
+            nom VARCHAR(150) NOT NULL,
+            ordre INTEGER NOT NULL DEFAULT 1
+        )
+        """
     )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_required_documents_id ON required_documents (id)")
 
 
 def downgrade():
-    op.drop_table("required_documents")
+    op.execute("DROP INDEX IF EXISTS ix_required_documents_id")
+    op.execute("DROP TABLE IF EXISTS required_documents")

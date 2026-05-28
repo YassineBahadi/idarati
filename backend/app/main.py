@@ -9,10 +9,15 @@ from app.routers.classique_api import documents_router
 from app.routers.classique_api import notifications_router
 from app.routers.classique_api import procedures_router
 from app.routers.classique_api import requests_router
+from app.routers.suggestions import router as suggestions_router
 from app.database import SessionLocal
 from app.routers.admin_metier import router as admin_metier_router
 from app.services.classique_db import seed_classique_data
-from app.routers import  ia
+try:
+    from app.routers import ia
+except ModuleNotFoundError:
+    ia = None
+
 app = FastAPI(
     title="IDARATI API",
     description="Plateforme Nationale Intelligente d'Accès Simplifié aux Services Publics",
@@ -36,7 +41,11 @@ app.include_router(centers_router)
 app.include_router(documents_router)
 app.include_router(notifications_router)
 app.include_router(admin_router)
-app.include_router(ia.router)
+app.include_router(suggestions_router)
+
+if ia is not None:
+    app.include_router(ia.router)
+
 app.include_router(admin_metier_router)
 
 @app.on_event("startup")

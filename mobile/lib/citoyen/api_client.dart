@@ -234,6 +234,33 @@ class CitoyenApiClient {
     return data.map((item) => NotificationCitoyen.fromJson(item)).toList();
   }
 
+  Future<List<SuggestionCitoyen>> getSuggestions() async {
+    final data = await _getList(Uri.parse('$baseUrl/suggestions'));
+    return data.map((item) => SuggestionCitoyen.fromJson(item)).toList();
+  }
+
+  Future<List<SuggestionCitoyen>> getFrequentSuggestions() async {
+    final data = await _getList(Uri.parse('$baseUrl/suggestions/frequent'));
+    return data.map((item) => SuggestionCitoyen.fromJson(item)).toList();
+  }
+
+  Future<List<SuggestionCitoyen>> getCitySuggestions() async {
+    final data = await _getList(Uri.parse('$baseUrl/suggestions/by-city'));
+    return data.map((item) => SuggestionCitoyen.fromJson(item)).toList();
+  }
+
+  Future<List<SuggestionCitoyen>> refreshSuggestions() async {
+    final data = await _post(Uri.parse('$baseUrl/suggestions/refresh'), {});
+    final items = data['suggestions'] is List ? data['suggestions'] : data['items'];
+    if (items is List) {
+      return List<Map<String, dynamic>>.from(
+        items,
+      ).map((item) => SuggestionCitoyen.fromJson(item)).toList();
+    }
+    final refreshed = await getSuggestions();
+    return refreshed;
+  }
+
   Future<void> marquerNotificationLue(int notificationId) async {
     await _put(Uri.parse('$baseUrl/notifications/$notificationId/read'), {});
   }
