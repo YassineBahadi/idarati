@@ -1,88 +1,56 @@
 import whisper
 import tempfile
 import os
-from typing import Optional
 
-# =========================
-# CONFIGURATION
-# =========================
-
-MODEL_SIZE = "small"
-DEFAULT_LANGUAGE = "ar"
-
-_model = None
+model = None
 
 
-# =========================
-# LOAD MODEL
-# =========================
-def get_model():
-    """
-    Charge Whisper une seule fois en mémoire.
-    """
+def load_model():
+    global model
 
-    global _model
+    if model is None:
+        print("🔄 Chargement modèle Whisper : small")
+        model = whisper.load_model("small")
+        print("✅ Modèle Whisper chargé")
 
-    if _model is None:
-        print(f"\n🔄 Chargement modèle Whisper : {MODEL_SIZE}")
-        _model = whisper.load_model(MODEL_SIZE)
-        print("✅ Modèle Whisper chargé\n")
-
-    return _model
+    return model
 
 
-# =========================
-# TRANSCRIPTION
-# =========================
-def transcribe_audio(
-    audio_bytes: bytes,
-    language: Optional[str] = None
-) -> str:
-    """
-    Convertit un audio en texte.
-    """
+def transcribe_audio(audio_bytes, language=None):
 
-    model = get_model()
+    model = load_model()
 
-    lang = language or DEFAULT_LANGUAGE
-
-    tmp_path = None
+    temp_file = None
 
     try:
-        # =========================
-        # TEMP AUDIO FILE
-        # =========================
+
+        # IMPORTANT : .m4a
         with tempfile.NamedTemporaryFile(
-            suffix=".wav",
-            delete=False
-        ) as tmp_file:
+            delete=False,
+            suffix=".m4a"
+        ) as temp_audio:
 
-            tmp_file.write(audio_bytes)
-            tmp_path = tmp_file.name
+            temp_audio.write(audio_bytes)
+            temp_file = temp_audio.name
 
-        # =========================
-        # WHISPER
-        # =========================
         result = model.transcribe(
-            tmp_path,
-            language=lang,
-            task="transcribe",
-            fp16=False,
-            temperature=0,
-            verbose=False
+            temp_file,
+            language=language,
+            fp16=False
         )
 
-        text = result.get("text", "").strip()
+        texte = result["text"].strip()
 
-        return text
+        print("📝 Transcription:", texte)
+
+        return texte
 
     except Exception as e:
-        print(f"\n❌ Erreur Whisper : {e}")
+
+        print("❌ Erreur Whisper :", str(e))
         return ""
 
     finally:
-        # =========================
-        # CLEAN TEMP FILE
-        # =========================
-        if tmp_path and os.path.exists(tmp_path):
-            os.remove(tmp_path)
+
+        if temp_file and os.path.exists(temp_file):
+            os.remove(temp_file)
