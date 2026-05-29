@@ -1,16 +1,16 @@
 import { useState, useEffect } from 'react';
 import { Calendar, FileText, CheckCircle, XCircle, TrendingUp } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { StatCard, Badge, PageWrapper } from '../components/ui/index';
+import { StatCard, PageWrapper } from '../components/ui/index';
 import { getStats, getRendezVous, getDossiers } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [stats, setStats]     = useState(null);
-  const [rdvs, setRdvs]       = useState([]);
+  const [stats, setStats]       = useState(null);
+  const [rdvs, setRdvs]         = useState([]);
   const [dossiers, setDossiers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading]   = useState(true);
 
   useEffect(() => {
     const fetchAll = async () => {
@@ -32,15 +32,23 @@ export default function Dashboard() {
     fetchAll();
   }, []);
 
-  const prochains = rdvs.filter((r) => r.statut === 'PLANIFIE').slice(0, 4);
+  const prochains       = rdvs.filter((r) => r.statut === 'PLANIFIE').slice(0, 4);
   const dossiersRecents = dossiers.slice(0, 5);
+
+  const chartData = [
+    { statut: 'En attente', value: dossiers.filter((d) => d.statut === 'EN_ATTENTE').length },
+    { statut: 'Incomplet',  value: dossiers.filter((d) => d.statut === 'DOCUMENTS_EN_ATTENTE').length },
+    { statut: 'En cours',   value: dossiers.filter((d) => d.statut === 'EN_COURS').length },
+    { statut: 'Approuvé',   value: dossiers.filter((d) => d.statut === 'ACCEPTEE').length },
+    { statut: 'Rejeté',     value: dossiers.filter((d) => d.statut === 'REFUSEE').length },
+  ];
 
   if (loading) {
     return (
       <PageWrapper>
         <div className="flex items-center justify-center py-20">
           <div className="text-center">
-            <div className="w-10 h-10 rounded-full border-4 border-t-transparent animate-spin mx-auto mb-4"
+            <div className="w-10 h-10 rounded-full border-4 animate-spin mx-auto mb-4"
               style={{ borderColor: '#005C39', borderTopColor: 'transparent' }} />
             <p className="text-sm" style={{ color: '#7a9e8a' }}>Chargement...</p>
           </div>
@@ -51,6 +59,7 @@ export default function Dashboard() {
 
   return (
     <PageWrapper>
+
       {/* Welcome */}
       <div className="rounded-2xl p-6 flex items-center justify-between"
         style={{ background: 'linear-gradient(135deg, #005C39 0%, #1B4332 100%)' }}>
@@ -70,7 +79,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Stats */}
+      {/* Stats Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard icon={Calendar} label="RDV du jour"
           value={stats?.rdv_total || 0} color="#005C39" sub="programmés" />
@@ -82,27 +91,29 @@ export default function Dashboard() {
           value={stats?.dossiers_traites || 0} color="#C5A059" sub="total" />
       </div>
 
-      {/* Prochains RDV */}
+      {/* Graphique + RDV */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+
+        {/* Graphique */}
         <div className="card p-5 lg:col-span-3">
           <h3 className="font-semibold text-sm mb-4" style={{ color: '#005C39' }}>
-            Statistiques des dossiers
+            Activité — Dossiers par statut
           </h3>
-          <div className="grid grid-cols-3 gap-3">
-            {[
-              { label: 'En attente', value: dossiers.filter(d => d.statut === 'EN_ATTENTE').length, color: '#92630a' },
-              { label: 'En traitement', value: dossiers.filter(d => d.statut === 'EN_COURS').length, color: '#0d4c82' },
-              { label: 'Approuvés', value: dossiers.filter(d => d.statut === 'ACCEPTEE').length, color: '#155724' },
-            ].map((s) => (
-              <div key={s.label} className="p-4 rounded-xl text-center"
-                style={{ background: '#F4F7F5' }}>
-                <p className="text-2xl font-semibold" style={{ color: s.color }}>{s.value}</p>
-                <p className="text-xs mt-1" style={{ color: '#7a9e8a' }}>{s.label}</p>
-              </div>
-            ))}
-          </div>
+          <ResponsiveContainer width="100%" height={200}>
+            <BarChart data={chartData} barSize={30}>
+              <XAxis dataKey="statut"
+                tick={{ fontSize: 10, fill: '#7a9e8a' }}
+                axisLine={false} tickLine={false} />
+              <YAxis
+                tick={{ fontSize: 11, fill: '#7a9e8a' }}
+                axisLine={false} tickLine={false} />
+              <Tooltip />
+              <Bar dataKey="value" fill="#005C39" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
         </div>
 
+        {/* Prochains RDV */}
         <div className="card p-5 lg:col-span-2">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold text-sm" style={{ color: '#005C39' }}>
@@ -140,6 +151,7 @@ export default function Dashboard() {
             </div>
           )}
         </div>
+
       </div>
 
       {/* Dossiers récents */}
@@ -171,8 +183,7 @@ export default function Dashboard() {
               </thead>
               <tbody>
                 {dossiersRecents.map((d) => (
-                  <tr key={d.id} className="table-row"
-                    style={{ borderBottom: '1px solid #F4F7F5' }}>
+                  <tr key={d.id} style={{ borderBottom: '1px solid #F4F7F5' }}>
                     <td className="py-3 font-medium text-xs" style={{ color: '#1a2e24' }}>
                       {d.citoyen}
                     </td>
@@ -184,12 +195,12 @@ export default function Dashboard() {
                     <td className="py-3">
                       <span className="px-2 py-0.5 rounded-full text-xs font-medium"
                         style={{
-                          background: d.statut === 'ACCEPTEE' ? '#eaf6ef' :
-                                      d.statut === 'EN_ATTENTE' ? '#fff8e1' :
-                                      d.statut === 'REFUSEE' ? '#fef0f0' : '#e8f4fd',
-                          color: d.statut === 'ACCEPTEE' ? '#155724' :
-                                 d.statut === 'EN_ATTENTE' ? '#92630a' :
-                                 d.statut === 'REFUSEE' ? '#8b1a1a' : '#0d4c82',
+                          background: d.statut === 'ACCEPTEE'   ? '#eaf6ef' :
+                                      d.statut === 'EN_ATTENTE'  ? '#fff8e1' :
+                                      d.statut === 'REFUSEE'     ? '#fef0f0' : '#e8f4fd',
+                          color:      d.statut === 'ACCEPTEE'   ? '#155724' :
+                                      d.statut === 'EN_ATTENTE'  ? '#92630a' :
+                                      d.statut === 'REFUSEE'     ? '#8b1a1a' : '#0d4c82',
                         }}>
                         {d.statut}
                       </span>
@@ -201,6 +212,7 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+
     </PageWrapper>
   );
 }

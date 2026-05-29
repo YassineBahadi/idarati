@@ -18,6 +18,7 @@ export default function Notifications() {
   const [showModal, setShowModal]   = useState(false);
   const [form, setForm] = useState({ citoyen_id: '', message: '', type: 'information' });
   const [successMsg, setSuccessMsg] = useState('');
+  const [errMsg, setErrMsg]         = useState('');
 
   useEffect(() => {
     const fetchData = async () => {
@@ -35,9 +36,23 @@ export default function Notifications() {
   }, []);
 
   const envoyer = async () => {
-    if (!form.citoyen_id || !form.message) return;
+    console.log("form complet:", form);
+    if (!form.citoyen_id) {
+      setErrMsg('Veuillez sélectionner un citoyen.');
+      return;
+    }
+    if (!form.message) {
+      setErrMsg('Veuillez écrire un message.');
+      return;
+    }
+    setErrMsg('');
     try {
-      await envoyerNotification(parseInt(form.citoyen_id), form.message, form.type);
+      const result = await envoyerNotification(
+        parseInt(form.citoyen_id),
+        form.message,
+        form.type
+      );
+      console.log("Résultat:", result);
       const notifs = await getNotifications();
       setHistorique(Array.isArray(notifs) ? notifs : []);
       setSuccessMsg('Notification envoyée avec succès !');
@@ -45,7 +60,8 @@ export default function Notifications() {
       setForm({ citoyen_id: '', message: '', type: 'information' });
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err) {
-      console.error('Erreur:', err);
+      console.error('Erreur envoi:', err);
+      setErrMsg('Erreur lors de l\'envoi.');
     }
   };
 
@@ -82,7 +98,11 @@ export default function Notifications() {
             {historique.length} notification(s)
           </p>
         </div>
-        <BtnGold onClick={() => setShowModal(true)} icon={Send}>
+        <BtnGold onClick={() => {
+          setForm({ citoyen_id: '', message: '', type: 'information' });
+          setErrMsg('');
+          setShowModal(true);
+        }} icon={Send}>
           Nouvelle notification
         </BtnGold>
       </div>
@@ -119,7 +139,7 @@ export default function Notifications() {
             historique.map((notif) => {
               const typeConf = getTypeConfig(notif.type);
               return (
-                <div key={notif.id} className="p-5 flex items-start gap-4 hover:bg-gray-50">
+                <div key={notif.id} className="p-5 flex items-start gap-4">
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                     style={{ background: typeConf.bg }}>
                     <Bell size={16} style={{ color: typeConf.color }} />
@@ -153,12 +173,24 @@ export default function Notifications() {
       <Modal open={showModal} onClose={() => setShowModal(false)}
         title="Envoyer une notification" width="540px">
         <div className="space-y-4">
+
+          {errMsg && (
+            <div className="p-3 rounded-xl text-xs"
+              style={{ background: '#fef0f0', color: '#8b1a1a', border: '1px solid #f7c1c1' }}>
+              {errMsg}
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-medium mb-1.5" style={{ color: '#005C39' }}>
-              Citoyen destinataire
+              Citoyen destinataire *
             </label>
-            <select value={form.citoyen_id}
-              onChange={(e) => setForm((f) => ({ ...f, citoyen_id: e.target.value }))}
+            <select
+              value={form.citoyen_id}
+              onChange={(e) => {
+                console.log("Citoyen sélectionné:", e.target.value);
+                setForm((f) => ({ ...f, citoyen_id: e.target.value }));
+              }}
               className="w-full text-sm px-3 py-2.5 rounded-xl border outline-none"
               style={{ borderColor: '#e0ede7' }}>
               <option value="">Sélectionner un citoyen...</option>
@@ -168,7 +200,11 @@ export default function Notifications() {
                 </option>
               ))}
             </select>
+            <p className="text-xs mt-1" style={{ color: '#7a9e8a' }}>
+              Valeur actuelle : {form.citoyen_id || 'vide'}
+            </p>
           </div>
+
           <div>
             <label className="block text-xs font-medium mb-2" style={{ color: '#005C39' }}>
               Type
@@ -188,20 +224,24 @@ export default function Notifications() {
               ))}
             </div>
           </div>
+
           <div>
             <label className="block text-xs font-medium mb-1.5" style={{ color: '#005C39' }}>
-              Message
+              Message *
             </label>
-            <textarea value={form.message}
+            <textarea
+              value={form.message}
               onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
-              rows={4} placeholder="Rédigez votre message..."
+              rows={4}
+              placeholder="Rédigez votre message..."
               className="w-full text-sm px-3 py-2.5 rounded-xl border outline-none resize-none"
-              style={{ borderColor: '#e0ede7' }} />
+              style={{ borderColor: '#e0ede7' }}
+            />
           </div>
+
           <div className="flex gap-3 justify-end">
             <Btn variant="secondary" onClick={() => setShowModal(false)}>Annuler</Btn>
-            <BtnGold onClick={envoyer} icon={Send}
-              disabled={!form.citoyen_id || !form.message}>
+            <BtnGold onClick={envoyer} icon={Send}>
               Envoyer
             </BtnGold>
           </div>

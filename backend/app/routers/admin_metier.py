@@ -57,7 +57,6 @@ class NotificationCreate(BaseModel):
     message: str
     type: str = "INFO"
 
-
 class CorrectionRequest(BaseModel):
     citoyen_id: int
     demande_id: int
@@ -381,6 +380,7 @@ def get_dossiers(
         documents = db.query(Document).filter(Document.demande_id == d.id).all()
         result.append({
             "id": d.id,
+            "citoyen_id": d.citoyen_id,  
             "numero_dossier": d.numero_dossier,
             "citoyen": f"{citoyen.prenom} {citoyen.nom}" if citoyen else "Inconnu",
             "cin": citoyen.cin if citoyen else None,
@@ -558,13 +558,17 @@ def envoyer_notification(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Envoyer une notification à un citoyen"""
-    citoyen = db.query(User).filter(User.id == payload.citoyen_id).first()
+    from app.models.demande import Demande
+    dossier = db.query(Demande).filter(Demande.id == payload.dossier_id).first()
+    if dossier is None:
+        raise HTTPException(status_code=404, detail="Dossier introuvable")
+    
+    citoyen = db.query(User).filter(User.id == dossier.citoyen_id).first()
     if citoyen is None:
         raise HTTPException(status_code=404, detail="Citoyen introuvable")
 
     notif = Notification(
-        user_id=payload.citoyen_id,
+        user_id=citoyen.id,
         message=payload.message,
         type=payload.type,
         lu=False,
@@ -577,7 +581,6 @@ def envoyer_notification(
         "message": f"Notification envoyée à {citoyen.prenom} {citoyen.nom}",
         "notification_id": notif.id,
     }
-
 
 @router.get("/notifications")
 def get_notifications_envoyees(

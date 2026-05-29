@@ -1,9 +1,11 @@
 const BASE_URL = 'http://localhost:8000';
 
-// Token de l'admin connecté
-let token = null;
+let token = sessionStorage.getItem('idarati_token') || null;
 
-export const setToken = (t) => { token = t; };
+export const setToken = (t) => {
+  token = t;
+  sessionStorage.setItem('idarati_token', t);
+};
 
 const headers = () => ({
   'Content-Type': 'application/json',
