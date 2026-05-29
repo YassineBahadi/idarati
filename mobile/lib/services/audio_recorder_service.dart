@@ -1,48 +1,61 @@
 import 'dart:io';
-import 'package:record/record.dart';
+import 'package:flutter_sound/flutter_sound.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:path/path.dart' as path;
+import 'package:permission_handler/permission_handler.dart';
 
 class AudioRecorderService {
-  static final AudioRecorder _recorder = AudioRecorder();
-  static String? _currentFilePath;
-  
-  /// Vérifier les permissions
+  static final FlutterSoundRecorder _recorder = FlutterSoundRecorder();
+  static bool _isInitialized = false;
+
+  /// INIT (obligatoire)
+  static Future<void> init() async {
+    if (!_isInitialized) {
+      await _recorder.openRecorder();
+      _isInitialized = true;
+    }
+  }
+
+  /// Permission micro
   static Future<bool> hasPermission() async {
-    return await _recorder.hasPermission();
+    final status = await Permission.microphone.request();
+    return status == PermissionStatus.granted;
   }
-  
-  /// Commencer l'enregistrement
-  static Future<void> startRecording() async {
-    if (!await _recorder.hasPermission()) {
-      throw Exception('Permission microphone refusée');
-    }
-    
-    final directory = await getTemporaryDirectory();
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    _currentFilePath = path.join(directory.path, 'recording_$timestamp.m4a');
-    
-    await _recorder.start(
-      RecordConfig(
-        encoder: AudioEncoder.aacLc,
-        sampleRate: 16000,
-      ),
-      path: _currentFilePath!,
+
+  /// Start recording
+  static Future<String> startRecording() async {
+    await init();
+
+    final dir = await getTemporaryDirectory();
+    final filePath =
+        '${dir.path}/audio_${DateTime.now().millisecondsSinceEpoch}.aac';
+
+    await _recorder.startRecorder(
+      toFile: filePath,
+      codec: Codec.aacADTS,
     );
+
+    return filePath;
   }
-  
-  /// Arrêter l'enregistrement et retourner le fichier
+
+  /// Stop recording
   static Future<File> stopRecording() async {
-    final path = await _recorder.stop();
+    final path = await _recorder.stopRecorder();
+
     if (path == null) {
-      throw Exception('Enregistrement vide');
+      throw Exception("Aucun fichier audio généré");
     }
+
     return File(path);
   }
-  
-  /// Annuler l'enregistrement
+
+  /// Cancel recording
   static Future<void> cancelRecording() async {
-    await _recorder.cancel();
-    _currentFilePath = null;
+    await _recorder.stopRecorder();
+  }
+
+  /// Dispose
+  static Future<void> dispose() async {
+    await _recorder.closeRecorder();
+    _isInitialized = false;
   }
 }

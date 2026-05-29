@@ -2,30 +2,69 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart';
-import 'package:async/async.dart';
-
+import 'dart:typed_data';
 class IAService {
-  static const String baseUrl = 'http://localhost:8015'; // Change selon ton IP
+  static const String baseUrl = 'http://10.0.2.2:8015'; // Change selon ton IP
 
-  /// Envoie un fichier audio au backend et retourne la réponse
-  static Future<IAResponse> sendAudio(File audioFile) async {
-    final uri = Uri.parse('$baseUrl/ia/voice');
-    
-    final request = http.MultipartRequest('POST', uri);
-    request.files.add(
-      await http.MultipartFile.fromPath('audio', audioFile.path),
-    );
-    
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
-    
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      return IAResponse.fromJson(data);
-    } else {
-      throw Exception('Erreur: ${response.statusCode}');
+
+static Future<AudioResponse> sendAudioWithAudioReturn(
+    File audioFile,
+) async {
+
+  final uri = Uri.parse(
+    '$baseUrl/ia/voice?return_audio=true',
+  );
+
+  final request = http.MultipartRequest(
+    'POST',
+    uri,
+  );
+
+  request.files.add(
+    await http.MultipartFile.fromPath(
+      'audio',
+      audioFile.path,
+    ),
+  );
+
+  final streamedResponse = await request.send();
+
+  final response = await http.Response.fromStream(
+    streamedResponse,
+  );
+
+  if (response.statusCode == 200) {
+
+    final contentType =
+        response.headers['content-type'];
+
+    if (contentType != null &&
+        contentType.contains('audio/mpeg')) {
+
+      return AudioResponse(
+        audioBytes: response.bodyBytes,
+        transcription: '',
+        reponseTexte: '',
+        confiance: 1,
+      );
     }
+
+    final data = jsonDecode(response.body);
+
+    return AudioResponse(
+      audioBytes: null,
+      transcription: data['transcription'] ?? '',
+      reponseTexte: data['reponse'] ?? '',
+      confiance:
+          (data['confiance'] ?? 0).toDouble(),
+    );
   }
+
+  throw Exception(
+    'Erreur backend ${response.statusCode}',
+  );
+}
+
   
   /// Envoie une question texte au backend
   static Future<IAResponse> sendText(String question, {int? userId}) async {
@@ -46,6 +85,22 @@ class IAService {
     }
   }
 }
+
+class AudioResponse {
+  final Uint8List? audioBytes;
+  final String transcription;
+  final String reponseTexte;
+  final double confiance;
+  
+  AudioResponse({
+    this.audioBytes,
+    required this.transcription,
+    required this.reponseTexte,
+    required this.confiance,
+  });
+}
+
+
 
 class IAResponse {
   final String reponse;

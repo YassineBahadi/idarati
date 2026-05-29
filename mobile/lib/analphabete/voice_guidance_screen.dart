@@ -7,6 +7,14 @@ import '../services/tts_service.dart';
 import '../services/audio_recorder_service.dart';
 import 'guided_flow_args.dart';
 import 'visual_documents_screen.dart';
+import '../services/audio_player_service.dart';
+
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:convert';
+
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
 
 class VoiceGuidanceScreen extends StatefulWidget {
   static const routeName = '/analphabete/voice';
@@ -28,6 +36,8 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
   IAResponse? _iaResponse;
   String _currentMessage = "اشنو بغيت تدير؟";
   String _currentSubtitle = "تكلّم معايا باش نعاونك";
+   String? _iaResponseText;
+  String? _transcription;
   
   @override
   void initState() {
@@ -74,45 +84,99 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
     });
   }
   
-  Future<void> _stopRecordingAndProcess() async {
-    if (!_isRecording) return;
-    
+Future<void> _stopRecordingAndProcess() async {
+  if (!_isRecording) return;
+
+  setState(() {
+    _isRecording = false;
+    _isProcessing = true;
+    _currentMessage = "تالا بينا شوية...";
+    _currentSubtitle = "كتفهم السؤال ديالك";
+  });
+
+  try {
+    // Stop audio recording
+    final audioFile = await AudioRecorderService.stopRecording();
+
+    // Send to backend
+    final response =
+        await IAService.sendAudioWithAudioReturn(audioFile);
+
+    if (!mounted) return;
+
     setState(() {
-      _isRecording = false;
-      _isProcessing = true;
-      _currentMessage = "تالا بينا شوية...";
-      _currentSubtitle = "كتفهم السؤال ديالك";
+      _iaResponseText = response.reponseTexte;
+      _transcription = response.transcription;
+
+      _isProcessing = false;
+
+      _currentMessage = response.reponseTexte.isNotEmpty
+          ? response.reponseTexte
+          : "سمح ليا، ما فهمتش الطلب";
+
+      _currentSubtitle = response.transcription.isNotEmpty
+          ? response.transcription
+          : "هاد شنو خاصك تدير";
     });
-    
-    try {
-      final audioFile = await AudioRecorderService.stopRecording();
-      final response = await IAService.sendAudio(audioFile);
-      
-      if (!mounted) return;
-      
-      setState(() {
-        _iaResponse = response;
-        _isProcessing = false;
-        _currentMessage = response.reponse;
-        _currentSubtitle = "هاد شنو خاصك تدير";
-      });
-      
-      // Faire parler l'assistant
-      await TTSService.speak(response.reponse);
-      
-      // Suivre l'état de la parole
-      _monitorSpeech();
-      
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isProcessing = false;
-        _currentMessage = "عذراً، ما فهمتش. عاود تكلّم؟";
-        _currentSubtitle = "ضغط على الميكروفون باش تهضر";
-      });
-      _showSnack('ما قدرناش نفهمو السؤال. عاود جرب');
+
+    // Play backend audio if exists
+    if (response.audioBytes != null) {
+      await _playAudioFromBytes(response.audioBytes!);
+    } else {
+      // Fallback local TTS
+      await TTSService.speak(response.reponseTexte);
+    }
+
+  } catch (e) {
+
+    if (!mounted) return;
+
+    setState(() {
+      _isProcessing = false;
+      _currentMessage =
+          "عذراً، ما فهمتش. عاود تكلّم؟";
+      _currentSubtitle =
+          "ضغط على الميكروفون باش تهضر";
+    });
+
+    _showSnack(
+      'ما قدرناش نفهمو السؤال. عاود جرب',
+    );
+
+    print("VOICE ERROR: $e");
+  }
+}
+
+Future<void> _playAudioFromBytes(
+  Uint8List audioBytes,
+) async {
+
+  try {
+
+    final directory =
+        await getTemporaryDirectory();
+
+    final filePath = path.join(
+      directory.path,
+      'response_${DateTime.now().millisecondsSinceEpoch}.mp3',
+    );
+
+    final file = File(filePath);
+
+    await file.writeAsBytes(audioBytes);
+
+    await AudioPlayerService.playFile(file);
+
+  } catch (e) {
+
+    print("AUDIO PLAY ERROR: $e");
+
+    // fallback
+    if (_iaResponseText != null) {
+      await TTSService.speak(_iaResponseText!);
     }
   }
+}
   
   void _monitorSpeech() async {
     setState(() => _isSpeaking = true);
@@ -132,7 +196,7 @@ class _VoiceGuidanceScreenState extends State<VoiceGuidanceScreen>
   
   void _cancelRecording() async {
     if (_isRecording) {
-      await AudioRecorderService.cancelRecording();
+      await AudioRecorderService.startRecording();
       setState(() {
         _isRecording = false;
         _currentMessage = "اشنو بغيت تدير؟";
