@@ -154,9 +154,12 @@ export default function Notifications() {
                         {notif.lu ? '✓ Lu' : '● Non lu'}
                       </span>
                     </div>
-                    <p className="text-xs leading-relaxed" style={{ color: '#7a9e8a' }}>
-                      {notif.message}
-                    </p>
+                    <p className="text-xs font-medium mb-1" style={{ color: '#1a2e24' }}>
+  {notif.citoyen || 'Citoyen'}
+</p>
+<p className="text-xs leading-relaxed" style={{ color: '#7a9e8a' }}>
+  {notif.message}
+</p>
                     <div className="flex items-center gap-1.5 mt-2 text-xs"
                       style={{ color: '#b3d4c4' }}>
                       <Clock size={11} />

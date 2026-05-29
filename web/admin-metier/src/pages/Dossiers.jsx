@@ -1,23 +1,22 @@
 import { useState, useEffect } from 'react';
 import {
   FolderOpen, Search, Eye, FileCheck, FileX,
-  Filter, RefreshCw, CheckCircle, AlertCircle,
+  Filter, RefreshCw, CheckCircle,
   MessageSquareWarning, ChevronLeft, Save, Send
 } from 'lucide-react';
-import { Badge, PageWrapper, Btn, BtnGold, Modal } from '../components/ui/index';
+import { PageWrapper, Btn, BtnGold, Modal } from '../components/ui/index';
 import {
   getDossiers, getDossierDetail,
   validerDocument, rejeterDocument,
   updateStatut, demanderCorrection,
-  envoyerNotification,
 } from '../services/api';
 
 const statutOptions = [
-  { value: 'EN_ATTENTE',    label: 'En attente',    color: '#92630a', bg: '#fff8e1' },
-  { value: 'EN_COURS',      label: 'En traitement', color: '#0d4c82', bg: '#e8f4fd' },
-  { value: 'ACCEPTEE',      label: 'Approuvé',      color: '#155724', bg: '#eaf6ef' },
-  { value: 'REFUSEE',       label: 'Rejeté',        color: '#8b1a1a', bg: '#fef0f0' },
-  { value: 'DOCUMENTS_EN_ATTENTE', label: 'Incomplet', color: '#7a5500', bg: '#fff8e1' },
+  { value: 'EN_ATTENTE',           label: 'En attente',    color: '#92630a', bg: '#fff8e1' },
+  { value: 'EN_COURS',             label: 'En traitement', color: '#0d4c82', bg: '#e8f4fd' },
+  { value: 'ACCEPTEE',             label: 'Approuvé',      color: '#155724', bg: '#eaf6ef' },
+  { value: 'REFUSEE',              label: 'Rejeté',        color: '#8b1a1a', bg: '#fef0f0' },
+  { value: 'DOCUMENTS_EN_ATTENTE', label: 'Incomplet',     color: '#7a5500', bg: '#fff8e1' },
 ];
 
 const typesCorrection = [
@@ -28,10 +27,10 @@ const typesCorrection = [
 ];
 
 const iconeDoc = (type) => {
-  if (type === 'photo')      return '🖼️';
-  if (type === 'identite')   return '🪪';
-  if (type === 'naissance')  return '📋';
-  if (type === 'residence')  return '🏠';
+  if (type === 'photo')     return '🖼️';
+  if (type === 'identite')  return '🪪';
+  if (type === 'naissance') return '📋';
+  if (type === 'residence') return '🏠';
   return '📄';
 };
 
@@ -43,8 +42,8 @@ export default function Dossiers() {
   const [selected, setSelected]         = useState(null);
   const [detail, setDetail]             = useState(null);
   const [vue, setVue]                   = useState('liste');
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [apercu, setApercu]             = useState(null);
+  const [loadingDetail, setLoadingDetail]             = useState(false);
+  const [apercu, setApercu]                           = useState(null);
   const [showStatutModal, setShowStatutModal]         = useState(false);
   const [newStatut, setNewStatut]                     = useState('');
   const [noteStatut, setNoteStatut]                   = useState('');
@@ -54,9 +53,7 @@ export default function Dossiers() {
   const [delai, setDelai]                             = useState('5');
   const [successMsg, setSuccessMsg]                   = useState('');
 
-  useEffect(() => {
-    fetchDossiers();
-  }, []);
+  useEffect(() => { fetchDossiers(); }, []);
 
   const fetchDossiers = async () => {
     try {
@@ -136,7 +133,7 @@ export default function Dossiers() {
         delai_jours: parseInt(delai),
       });
       setShowCorrectionModal(false);
-      showSuccess(`Demande de correction envoyée !`);
+      showSuccess('Demande de correction envoyée !');
     } catch (err) {
       console.error('Erreur:', err);
     }
@@ -203,11 +200,11 @@ export default function Dossiers() {
 
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
           {[
-            { label: 'Total', value: dossiers.length, color: '#005C39' },
-            { label: 'En attente', value: dossiers.filter((d) => d.statut === 'EN_ATTENTE').length, color: '#92630a' },
-            { label: 'Incomplets', value: dossiers.filter((d) => d.statut === 'DOCUMENTS_EN_ATTENTE').length, color: '#7a5500' },
-            { label: 'En traitement', value: dossiers.filter((d) => d.statut === 'EN_COURS').length, color: '#0d4c82' },
-            { label: 'Approuvés', value: dossiers.filter((d) => d.statut === 'ACCEPTEE').length, color: '#155724' },
+            { label: 'Total',         value: dossiers.length,                                                    color: '#005C39' },
+            { label: 'En attente',    value: dossiers.filter((d) => d.statut === 'EN_ATTENTE').length,           color: '#92630a' },
+            { label: 'Incomplets',    value: dossiers.filter((d) => d.statut === 'DOCUMENTS_EN_ATTENTE').length, color: '#7a5500' },
+            { label: 'En traitement', value: dossiers.filter((d) => d.statut === 'EN_COURS').length,             color: '#0d4c82' },
+            { label: 'Approuvés',     value: dossiers.filter((d) => d.statut === 'ACCEPTEE').length,             color: '#155724' },
           ].map((s) => (
             <div key={s.label} className="card p-3 text-center">
               <p className="text-xl font-semibold" style={{ color: s.color }}>{s.value}</p>
@@ -231,8 +228,7 @@ export default function Dossiers() {
                 {filtered.map((d) => {
                   const conf = getStatutConfig(d.statut);
                   return (
-                    <tr key={d.id} className="table-row"
-                      style={{ borderBottom: '1px solid #F4F7F5' }}>
+                    <tr key={d.id} style={{ borderBottom: '1px solid #F4F7F5' }}>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2.5">
                           <div className="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold"
@@ -372,8 +368,7 @@ export default function Dossiers() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        onClick={() => setApercu(doc)}
+                      <button onClick={() => setApercu(doc)}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border"
                         style={{ background: 'white', color: '#7a9e8a', borderColor: '#e0ede7' }}>
                         👁 Aperçu
@@ -407,6 +402,10 @@ export default function Dossiers() {
                     style={{ color: '#7a9e8a' }}>
                     <span>{h.date?.slice(0, 10)}</span>
                     <span>→</span>
+                    <span style={{ color: '#005C39', fontWeight: '600' }}>
+                      {detail?.citoyen?.nom}
+                    </span>
+                    <span>→</span>
                     <span style={{ color: '#1a2e24' }}>{h.label}</span>
                   </div>
                 ))}
@@ -426,7 +425,7 @@ export default function Dossiers() {
               <span style={{ fontSize: '48px' }}>{iconeDoc(apercu.categorie)}</span>
               <p className="text-sm font-medium mt-3" style={{ color: '#1a2e24' }}>{apercu.nom}</p>
               <p className="text-xs mt-1" style={{ color: '#7a9e8a' }}>
-                Aperçu simulé — connectez le stockage pour afficher
+                Aperçu simulé
               </p>
             </div>
             <div className="flex justify-center">
@@ -522,6 +521,7 @@ export default function Dossiers() {
           </div>
         </div>
       </Modal>
+
     </PageWrapper>
   );
 }

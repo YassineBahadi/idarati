@@ -17,14 +17,9 @@ from app.models.request_status_history import RequestStatusHistory
 from app.models.user import User, UserRole
 from app.routers.auth import get_current_user
 
-# ============================================================
-# ROUTER ADMIN MÉTIER — IDARATI
-# ============================================================
-
 router = APIRouter(prefix="/admin-metier", tags=["Admin Métier"])
 
 
-# ---- Dépendance DB ----
 def get_db():
     db = SessionLocal()
     try:
@@ -33,7 +28,6 @@ def get_db():
         db.close()
 
 
-# ---- Vérification rôle admin métier ----
 def require_admin_metier(
     current_user: User = Depends(get_current_user),
 ) -> User:
@@ -42,10 +36,6 @@ def require_admin_metier(
         raise HTTPException(status_code=403, detail="Accès réservé aux agents administratifs")
     return current_user
 
-
-# ============================================================
-# MODÈLES PYDANTIC
-# ============================================================
 
 class StatutUpdate(BaseModel):
     statut: str
@@ -56,6 +46,7 @@ class NotificationCreate(BaseModel):
     citoyen_id: int
     message: str
     type: str = "INFO"
+
 
 class CorrectionRequest(BaseModel):
     citoyen_id: int
@@ -80,11 +71,11 @@ class EtapeUpdate(BaseModel):
 
 class PresenceUpdate(BaseModel):
     rdv_id: int
-    statut: str  # "PRESENT" ou "ABSENT"
+    statut: str
 
 
 # ============================================================
-# BFE01 — CONSULTER LES RENDEZ-VOUS PROGRAMMÉS
+# BFE01 — RENDEZ-VOUS
 # ============================================================
 
 @router.get("/rendez-vous")
@@ -94,11 +85,7 @@ def get_rendez_vous(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Consulter tous les rendez-vous programmés"""
     query = db.query(RendezVous)
-
-    if admin.service_id:
-        query = query.filter(RendezVous.service_id == admin.service_id)
 
     if date_rdv:
         query = query.filter(RendezVous.date == date_rdv)
@@ -132,7 +119,7 @@ def get_rendez_vous(
 
 
 # ============================================================
-# BFE02 — VALIDER LA PRÉSENCE DU CITOYEN
+# BFE02 — PRESENCE
 # ============================================================
 
 @router.put("/rendez-vous/{rdv_id}/presence")
@@ -142,7 +129,6 @@ def valider_presence(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Valider ou marquer l'absence d'un citoyen"""
     rdv = db.query(RendezVous).filter(RendezVous.id == rdv_id).first()
     if rdv is None:
         raise HTTPException(status_code=404, detail="Rendez-vous introuvable")
@@ -153,7 +139,7 @@ def valider_presence(
     }
     nouveau_statut = statut_map.get(payload.statut.upper())
     if nouveau_statut is None:
-        raise HTTPException(status_code=422, detail="Statut invalide. Utilisez PRESENT ou ABSENT")
+        raise HTTPException(status_code=422, detail="Statut invalide")
 
     rdv.statut = nouveau_statut
     db.commit()
@@ -161,7 +147,6 @@ def valider_presence(
 
     citoyen = db.query(User).filter(User.id == rdv.citoyen_id).first()
 
-    # Notifier le citoyen si absent
     if payload.statut.upper() == "ABSENT" and citoyen:
         notif = Notification(
             user_id=citoyen.id,
@@ -180,7 +165,7 @@ def valider_presence(
 
 
 # ============================================================
-# BFE03 — GÉRER LES ABSENCES
+# BFE03 — ABSENCES
 # ============================================================
 
 @router.get("/absences")
@@ -188,7 +173,6 @@ def get_absences(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Lister tous les rendez-vous avec absence (ANNULE)"""
     rdvs = (
         db.query(RendezVous)
         .filter(RendezVous.statut == StatutRDV.ANNULE)
@@ -202,6 +186,7 @@ def get_absences(
         demarche = db.query(Demarche).filter(Demarche.id == rdv.demarche_id).first()
         result.append({
             "id": rdv.id,
+            "citoyen_id": rdv.citoyen_id,
             "citoyen": f"{citoyen.prenom} {citoyen.nom}" if citoyen else "Inconnu",
             "cin": citoyen.cin if citoyen else None,
             "telephone": citoyen.telephone if citoyen else None,
@@ -221,7 +206,6 @@ def replanifier_rdv(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Replanifier un rendez-vous absent"""
     rdv = db.query(RendezVous).filter(RendezVous.id == rdv_id).first()
     if rdv is None:
         raise HTTPException(status_code=404, detail="Rendez-vous introuvable")
@@ -248,7 +232,7 @@ def replanifier_rdv(
 
 
 # ============================================================
-# BFE04 — DÉFINIR LES ÉTAPES D'UNE DÉMARCHE
+# BFE04 — DÉMARCHES
 # ============================================================
 
 @router.get("/demarches")
@@ -256,7 +240,6 @@ def get_demarches(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Lister toutes les démarches"""
     demarches = db.query(Demarche).all()
     result = []
     for d in demarches:
@@ -272,7 +255,7 @@ def get_demarches(
                 {"id": e.id, "ordre": e.ordre, "titre": e.titre, "description": e.description}
                 for e in etapes
             ],
-            "documents_requis": [{"id": doc.id, "nom": doc.nom, "ordre": doc.ordre} for doc in docs],
+            "documents_requis": [doc.nom for doc in docs],
         })
     return result
 
@@ -284,7 +267,6 @@ def ajouter_etape(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Ajouter une étape à une démarche"""
     demarche = db.query(Demarche).filter(Demarche.id == demarche_id).first()
     if demarche is None:
         raise HTTPException(status_code=404, detail="Démarche introuvable")
@@ -309,7 +291,6 @@ def modifier_etape(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Modifier une étape d'une démarche"""
     etape = db.query(Etape).filter(
         Etape.id == etape_id,
         Etape.demarche_id == demarche_id,
@@ -326,10 +307,7 @@ def modifier_etape(
 
     db.commit()
     db.refresh(etape)
-    return {"message": "Étape mise à jour", "etape": {
-        "id": etape.id, "titre": etape.titre,
-        "description": etape.description, "ordre": etape.ordre,
-    }}
+    return {"message": "Étape mise à jour"}
 
 
 @router.delete("/demarches/{demarche_id}/etapes/{etape_id}")
@@ -339,7 +317,6 @@ def supprimer_etape(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Supprimer une étape d'une démarche"""
     etape = db.query(Etape).filter(
         Etape.id == etape_id,
         Etape.demarche_id == demarche_id,
@@ -353,7 +330,7 @@ def supprimer_etape(
 
 
 # ============================================================
-# BFE05 — ACCÉDER AUX DOSSIERS DES CITOYENS
+# BFE05 — DOSSIERS
 # ============================================================
 
 @router.get("/dossiers")
@@ -362,7 +339,6 @@ def get_dossiers(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Lister tous les dossiers des citoyens"""
     query = db.query(Demande)
 
     if statut:
@@ -380,7 +356,7 @@ def get_dossiers(
         documents = db.query(Document).filter(Document.demande_id == d.id).all()
         result.append({
             "id": d.id,
-            "citoyen_id": d.citoyen_id,  
+            "citoyen_id": d.citoyen_id,
             "numero_dossier": d.numero_dossier,
             "citoyen": f"{citoyen.prenom} {citoyen.nom}" if citoyen else "Inconnu",
             "cin": citoyen.cin if citoyen else None,
@@ -401,7 +377,6 @@ def get_dossier_detail(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Voir le détail d'un dossier citoyen"""
     dossier = db.query(Demande).filter(Demande.id == dossier_id).first()
     if dossier is None:
         raise HTTPException(status_code=404, detail="Dossier introuvable")
@@ -454,7 +429,7 @@ def get_dossier_detail(
 
 
 # ============================================================
-# BFE06 — VÉRIFIER LES DOCUMENTS SOUMIS
+# BFE06 — DOCUMENTS
 # ============================================================
 
 @router.put("/dossiers/{dossier_id}/documents/{document_id}/valider")
@@ -464,7 +439,6 @@ def valider_document(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Valider un document soumis par un citoyen"""
     document = db.query(Document).filter(
         Document.id == document_id,
         Document.demande_id == dossier_id,
@@ -474,7 +448,7 @@ def valider_document(
 
     document.valide = True
     db.commit()
-    return {"message": f"Document '{document.nom}' validé", "document_id": document_id}
+    return {"message": f"Document '{document.nom}' validé"}
 
 
 @router.put("/dossiers/{dossier_id}/documents/{document_id}/rejeter")
@@ -484,7 +458,6 @@ def rejeter_document(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Rejeter un document soumis par un citoyen"""
     document = db.query(Document).filter(
         Document.id == document_id,
         Document.demande_id == dossier_id,
@@ -494,11 +467,11 @@ def rejeter_document(
 
     document.valide = False
     db.commit()
-    return {"message": f"Document '{document.nom}' rejeté", "document_id": document_id}
+    return {"message": f"Document '{document.nom}' rejeté"}
 
 
 # ============================================================
-# BFE07 — METTRE À JOUR LE STATUT DES DEMANDES
+# BFE07 — STATUT
 # ============================================================
 
 @router.put("/dossiers/{dossier_id}/statut")
@@ -508,7 +481,6 @@ def update_statut_demande(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Mettre à jour le statut d'une demande"""
     dossier = db.query(Demande).filter(Demande.id == dossier_id).first()
     if dossier is None:
         raise HTTPException(status_code=404, detail="Dossier introuvable")
@@ -516,10 +488,7 @@ def update_statut_demande(
     try:
         nouveau_statut = StatutDemande[payload.statut]
     except KeyError:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Statut invalide. Valeurs possibles : {[s.value for s in StatutDemande]}",
-        )
+        raise HTTPException(status_code=422, detail="Statut invalide")
 
     dossier.statut = nouveau_statut
     label = payload.note or f"Statut mis à jour par l'agent : {nouveau_statut.value}"
@@ -530,7 +499,6 @@ def update_statut_demande(
         label=label,
     ))
 
-    # Notifier le citoyen
     notif = Notification(
         user_id=dossier.citoyen_id,
         message=f"Le statut de votre dossier {dossier.numero_dossier} est maintenant : {nouveau_statut.value}",
@@ -549,45 +517,14 @@ def update_statut_demande(
 
 
 # ============================================================
-# BFE08 — ENVOYER DES NOTIFICATIONS AUX CITOYENS
+# BFE08 — NOTIFICATIONS
 # ============================================================
-
-@router.post("/notifications")
-def envoyer_notification(
-    payload: NotificationCreate,
-    admin: User = Depends(require_admin_metier),
-    db: Session = Depends(get_db),
-):
-    from app.models.demande import Demande
-    dossier = db.query(Demande).filter(Demande.id == payload.dossier_id).first()
-    if dossier is None:
-        raise HTTPException(status_code=404, detail="Dossier introuvable")
-    
-    citoyen = db.query(User).filter(User.id == dossier.citoyen_id).first()
-    if citoyen is None:
-        raise HTTPException(status_code=404, detail="Citoyen introuvable")
-
-    notif = Notification(
-        user_id=citoyen.id,
-        message=payload.message,
-        type=payload.type,
-        lu=False,
-    )
-    db.add(notif)
-    db.commit()
-    db.refresh(notif)
-
-    return {
-        "message": f"Notification envoyée à {citoyen.prenom} {citoyen.nom}",
-        "notification_id": notif.id,
-    }
 
 @router.get("/notifications")
 def get_notifications_envoyees(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Voir toutes les notifications envoyées"""
     notifs = db.query(Notification).order_by(Notification.date_envoi.desc()).all()
     result = []
     for n in notifs:
@@ -603,8 +540,33 @@ def get_notifications_envoyees(
     return result
 
 
+@router.post("/notifications")
+def envoyer_notification(
+    payload: NotificationCreate,
+    db: Session = Depends(get_db),
+):
+    citoyen = db.query(User).filter(User.id == payload.citoyen_id).first()
+    if citoyen is None:
+        raise HTTPException(status_code=404, detail="Citoyen introuvable")
+
+    notif = Notification(
+        user_id=payload.citoyen_id,
+        message=payload.message,
+        type=payload.type,
+        lu=False,
+    )
+    db.add(notif)
+    db.commit()
+    db.refresh(notif)
+
+    return {
+        "message": f"Notification envoyée à {citoyen.prenom} {citoyen.nom}",
+        "notification_id": notif.id,
+    }
+
+
 # ============================================================
-# BFE09 — DEMANDER DES CORRECTIONS DE DOSSIER
+# BFE09 — CORRECTIONS
 # ============================================================
 
 @router.post("/corrections")
@@ -613,7 +575,6 @@ def demander_correction(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Demander une correction de dossier au citoyen"""
     dossier = db.query(Demande).filter(Demande.id == payload.demande_id).first()
     if dossier is None:
         raise HTTPException(status_code=404, detail="Dossier introuvable")
@@ -622,7 +583,6 @@ def demander_correction(
     if citoyen is None:
         raise HTTPException(status_code=404, detail="Citoyen introuvable")
 
-    # Changer le statut du dossier
     dossier.statut = StatutDemande.DOCUMENTS_EN_ATTENTE
     db.add(RequestStatusHistory(
         demande_id=dossier.id,
@@ -630,7 +590,6 @@ def demander_correction(
         label=f"Correction demandée : {payload.type_correction}",
     ))
 
-    # Envoyer une notification
     docs_str = ", ".join(payload.documents_concernes) if payload.documents_concernes else ""
     message_complet = (
         f"{payload.message}"
@@ -655,7 +614,7 @@ def demander_correction(
 
 
 # ============================================================
-# STATISTIQUES DASHBOARD
+# STATISTIQUES
 # ============================================================
 
 @router.get("/stats")
@@ -663,14 +622,17 @@ def get_stats(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    """Statistiques pour le tableau de bord"""
     today = date.today()
 
-    rdv_today = db.query(RendezVous).filter(RendezVous.date == today).count()
+    rdv_today = db.query(RendezVous).filter(
+        RendezVous.date == today
+    ).count()
+
     rdv_presents = db.query(RendezVous).filter(
         RendezVous.date == today,
         RendezVous.statut == StatutRDV.TERMINE,
     ).count()
+
     rdv_absents = db.query(RendezVous).filter(
         RendezVous.date == today,
         RendezVous.statut == StatutRDV.ANNULE,
@@ -679,6 +641,7 @@ def get_stats(
     dossiers_en_attente = db.query(Demande).filter(
         Demande.statut == StatutDemande.EN_ATTENTE
     ).count()
+
     dossiers_traites = db.query(Demande).filter(
         Demande.statut.in_([StatutDemande.ACCEPTEE, StatutDemande.TERMINEE])
     ).count()
