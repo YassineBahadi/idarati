@@ -11,6 +11,7 @@ from app.routers.classique_api import procedures_router
 from app.routers.classique_api import requests_router
 from app.database import SessionLocal
 from app.services.classique_db import init_classique_schema, seed_classique_data
+from app.routers.admin_global import router as admin_global_router
 
 app = FastAPI(
     title="IDARATI API",
@@ -35,6 +36,7 @@ app.include_router(centers_router)
 app.include_router(documents_router)
 app.include_router(notifications_router)
 app.include_router(admin_router)
+app.include_router(admin_global_router)
 
 
 @app.on_event("startup")
