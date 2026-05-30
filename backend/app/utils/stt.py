@@ -1,150 +1,86 @@
 import whisper
 import tempfile
 import os
-import re
+import subprocess
 import logging
 from typing import Optional
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.DEBUG)
 
-MODEL_SIZE = "small"
-
+MODEL_SIZE = "base"
 _model = None
 
-
 def load_model():
-    """
-    Charge Whisper une seule fois.
-    """
-
     global _model
-
     if _model is None:
-        logging.info(
-            f"🔄 Chargement modèle Whisper : {MODEL_SIZE}"
-        )
-
+        logging.info(f"🔄 Chargement Whisper: {MODEL_SIZE}")
         _model = whisper.load_model(MODEL_SIZE)
-
-        logging.info(
-            "✅ Modèle Whisper chargé"
-        )
-
     return _model
 
-
-def normalize_text(text: str) -> str:
-    """
-    Nettoyage léger du texte.
-    """
-
-    if not text:
-        return ""
-
-    text = text.strip()
-
-    text = re.sub(
-        r"\s+",
-        " ",
-        text
-    )
-
-    return text
-
-
-def transcribe_audio(
-    audio_bytes: bytes,
-    language: Optional[str] = "ar"
-) -> str:
-    """
-    Transcription audio -> texte avec Whisper.
-    """
-
-    model = load_model()
-
-    temp_file = None
-
+def convert_to_wav(input_bytes: bytes) -> Optional[bytes]:
+    """Convertit l'audio en WAV 16kHz mono via ffmpeg"""
     try:
-
-        if not audio_bytes:
-
-            logging.warning(
-                "⚠️ Audio vide reçu"
-            )
-
-            return ""
-
-        logging.info(
-            f"🎤 Audio reçu : {len(audio_bytes)} bytes"
-        )
-
-        with tempfile.NamedTemporaryFile(
-            delete=False,
-            suffix=".m4a"
-        ) as temp_audio:
-
-            temp_audio.write(audio_bytes)
-
-            temp_file = temp_audio.name
-
-        logging.info(
-            f"📁 Fichier temporaire : {temp_file}"
-        )
-
-        result = model.transcribe(
-            temp_file,
-            language=language,
-            task="transcribe",
-            fp16=False
-        )
-
-        logging.info(
-            "========== WHISPER =========="
-        )
-
-        logging.info(result)
-
-        logging.info(
-            "============================="
-        )
-
-        detected_language = result.get(
-            "language",
-            "unknown"
-        )
-
-        logging.info(
-            f"🌍 Langue détectée : {detected_language}"
-        )
-
-        text = normalize_text(
-            result.get(
-                "text",
-                ""
-            )
-        )
-
-        logging.info(
-            f"📝 Texte détecté : [{text}]"
-        )
-
-        return text
-
+        with tempfile.NamedTemporaryFile(suffix=".input", delete=False) as f_in:
+            f_in.write(input_bytes)
+            input_path = f_in.name
+        
+        output_path = input_path + ".wav"
+        
+        # Conversion avec ffmpeg
+        cmd = [
+            "ffmpeg",
+            "-i", input_path,
+            "-ar", "16000",      # 16kHz
+            "-ac", "1",          # Mono
+            "-c:a", "pcm_s16le", # PCM 16-bit
+            "-y",                # Écraser
+            output_path
+        ]
+        
+        subprocess.run(cmd, capture_output=True, check=True)
+        
+        with open(output_path, "rb") as f:
+            wav_bytes = f.read()
+        
+        # Nettoyer
+        os.remove(input_path)
+        os.remove(output_path)
+        
+        return wav_bytes
+        
     except Exception as e:
+        logging.error(f"Conversion échouée: {e}")
+        return None
 
-        logging.exception(
-            f"❌ Erreur Whisper : {str(e)}"
+def transcribe_audio(audio_bytes: bytes, language: Optional[str] = "ar") -> str:
+    """Transcription avec conversion préalable"""
+    
+    # Convertir en WAV si nécessaire
+    wav_bytes = convert_to_wav(audio_bytes)
+    if wav_bytes is None:
+        # Fallback sur l'audio original
+        wav_bytes = audio_bytes
+    
+    model = load_model()
+    
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_file:
+        tmp_file.write(wav_bytes)
+        tmp_path = tmp_file.name
+    
+    try:
+        result = model.transcribe(
+            tmp_path,
+            language="ar",
+            fp16=False,
+            task="transcribe"
         )
-
+        text = result.get("text", "").strip()
+        logging.info(f"📝 Transcription Whisper: '{text}'")
+        return text
+        
+    except Exception as e:
+        logging.error(f"Erreur transcription: {e}")
         return ""
-
     finally:
-
-        if (
-            temp_file
-            and os.path.exists(temp_file)
-        ):
-            try:
-                os.remove(temp_file)
-            except Exception:
-                pass
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)

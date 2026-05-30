@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart';
 import 'dart:typed_data';
 class IAService {
-  static const String baseUrl = 'http://10.0.2.2:8015'; // Change selon ton IP
+  static const String baseUrl = 'http://10.0.2.2:8015'; 
 
 
 static Future<AudioResponse> sendAudioWithAudioReturn(
