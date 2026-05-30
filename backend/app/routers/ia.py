@@ -44,6 +44,17 @@ class IAResponse(BaseModel):
 
 # ===== ENDPOINTS =====
 
+
+@router.post("/test")
+async def test_intention(request: dict):
+    """Route de test pour debugger l'analyse d'intention"""
+    texte = request.get("texte", "")
+    from app.utils.darija_mapping import detect_intention
+    result = detect_intention(texte)
+    return result
+
+
+
 @router.post("/chat", response_model=IAResponse)
 async def chat(
     request: ChatRequest,

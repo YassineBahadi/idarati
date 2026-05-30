@@ -1,125 +1,156 @@
-from sqlalchemy.orm import Session
-from app.models.intention import Intention
-from app.models.demarche import Demarche
-from app.models.template_reponse import TemplateReponse
-from typing import Dict, Optional
+from app.utils.darija_mapping import detect_intention
+from app.utils.llm_fallback import ask_gemini, ask_ollama
 
 
 class IntentionService:
-    """Service de détection d'intention (Darija + FR + mix)"""
+    """
+    Service d'analyse d'intention hybride :
+    1. Mapping Darija (rapide, fiable)
+    2. LLM fallback (Gemini / Ollama)
+    """
 
-    def __init__(self, db: Session):
+    def __init__(self, db):
         self.db = db
 
-    def analyser_intention(self, texte: str) -> Dict:
+    # =========================
+    # 1. ANALYSE PRINCIPALE
+    # =========================
+    def analyser_intention(self, texte: str) -> dict:
         """
-        Analyse texte utilisateur → intention structurée
+        Méthode utilisée par ia.py (IMPORTANT)
+        → Wrapper vers analyse hybride
+        """
+        return self.analyser_intention_hybride(texte)
+
+    # =========================
+    # 2. HYBRIDE (CORE LOGIC)
+    # =========================
+    def analyser_intention_hybride(self, texte: str) -> dict:
+        """
+        Analyse hybride :
+        - mapping darija
+        - fallback LLM si confiance faible
         """
 
+        # 1. Nettoyage sécurité
         if not texte:
-            return self._empty_result()
+            return {
+                "demarche_id": None,
+                "demarche_nom": None,
+                "contexte": None,
+                "confiance": 0.0,
+                "texte_original": ""
+            }
 
-        texte_lower = texte.lower()
+        # 2. Analyse par mapping local (ULTRA RAPIDE)
+        result = detect_intention(texte)
 
-        intentions = self.db.query(Intention).all()
+        # 3. Fallback LLM si incertain
+        if result.get("confiance", 0) < 0.5:
 
-        actions_trouvees = []
-        objets_trouves = []
-        etats_trouves = []
+            llm_response = ask_gemini(texte)
 
-        # =========================
-        # MATCHING ROBUSTE
-        # =========================
-        for intention in intentions:
-            mot = (intention.mot_darija or "").lower()
+            if not llm_response:
+                llm_response = ask_ollama(texte)
 
-            if not mot:
-                continue
+            if llm_response:
+                # On enrichit la réponse sans casser le format
+                result["llm_response"] = llm_response
 
-            # match simple substring
-            if mot in texte_lower:
-                if intention.type_mot == "action":
-                    actions_trouvees.append(intention)
-                elif intention.type_mot == "objet":
-                    objets_trouves.append(intention)
-                elif intention.type_mot == "etat":
-                    etats_trouves.append(intention)
+                # boost de confiance (car validation externe)
+                result["confiance"] = max(result.get("confiance", 0), 0.7)
 
-        # =========================
-        # DEMARCHE
-        # =========================
+                # tentative simple d'extraction intelligente
+                extracted = self._extract_intent_from_llm(llm_response)
+
+                if extracted:
+                    result.update(extracted)
+
+        return result
+
+    # =========================
+    # 3. EXTRACTION SIMPLE LLM
+    # =========================
+    def _extract_intent_from_llm(self, text: str) -> dict:
+        """
+        Essaye d'extraire une intention structurée depuis le LLM
+        sans dépendre d'un JSON strict (robuste pour démo)
+        """
+
+        text = text.lower()
+
         demarche_id = None
+        contexte = None
         demarche_nom = None
 
-        if objets_trouves:
-            obj = objets_trouves[0]
-            demarche_id = obj.demarche_id
+        # CIN
+        if "carte" in text or "cin" in text:
+            demarche_id = 1
+            demarche_nom = "Carte Nationale d'Identité"
 
-            if demarche_id:
-                demarche = self.db.query(Demarche).filter(
-                    Demarche.id == demarche_id
-                ).first()
+        # permis
+        elif "permis" in text:
+            demarche_id = 2
+            demarche_nom = "Permis de Conduire"
 
-                if demarche:
-                    demarche_nom = demarche.nom
+        # passeport
+        elif "passeport" in text:
+            demarche_id = 3
+            demarche_nom = "Passeport"
 
-        # =========================
-        # CONTEXTE
-        # =========================
-        contexte = None
+        # contexte
+        if "renouvel" in text:
+            contexte = "renouvellement"
+        elif "perdu" in text:
+            contexte = "perdue"
+        elif "vol" in text:
+            contexte = "volee"
+        elif "expire" in text:
+            contexte = "expiree"
 
-        if etats_trouves:
-            contexte = etats_trouves[0].contexte
-
-        elif actions_trouvees:   # ✅ FIX IMPORTANT
-            contexte = actions_trouvees[0].contexte
-
-        # =========================
-        # CONFIDENCE SCORE
-        # =========================
-        confiance = 0.0
-
-        if demarche_id:
-            confiance += 0.5
-        if contexte:
-            confiance += 0.3
-        if actions_trouvees or objets_trouves:
-            confiance += 0.2
-
-        return {
-            "demarche_id": demarche_id,
-            "demarche_nom": demarche_nom,
-            "contexte": contexte,
-            "confiance": round(confiance, 2),
-            "mots_identifies": {
-                "actions": [i.mot_darija for i in actions_trouvees],
-                "objets": [i.mot_darija for i in objets_trouves],
-                "etats": [i.mot_darija for i in etats_trouves],
+        if demarche_id or contexte:
+            return {
+                "demarche_id": demarche_id,
+                "demarche_nom": demarche_nom,
+                "contexte": contexte,
             }
+
+        return {}
+
+    # =========================
+    # 4. TEMPLATE (COMPAT IA.PY)
+    # =========================
+    def obtenir_template(self, demarche_id: int, contexte: str):
+        """
+        Version placeholder compatible avec ia.py
+        (tu peux brancher DB ensuite)
+        """
+
+        # version safe démo
+        templates = {
+            (1, "renouvellement"): "باش تجدد البطاقة الوطنية خاصك: CIN + photo + formulaire",
+            (1, "perdue"): "إلا ضيعات البطاقة، خاصك déclaration perte ف commissariat",
+            (2, "renouvellement"): "باش تجدد رخصة السياقة: visite médicale + dossier",
+            (3, "perdue"): "باش تعاود دير passeport: déclaration perte + dossier",
         }
 
-    def obtenir_template(self, demarche_id: int, contexte: str) -> Optional[str]:
-        """Récupérer template final"""
+        return templates.get((demarche_id, contexte))
 
-        if not demarche_id or not contexte:
-            return None
+    # =========================
+    # 5. FALLBACK SIMPLE
+    # =========================
+    def generer_reponse_simple(self, question: str):
+        """
+        Réponse de secours si rien n'est détecté
+        """
 
-        template = self.db.query(TemplateReponse).filter(
-            TemplateReponse.demarche_id == demarche_id,
-            TemplateReponse.contexte == contexte
-        ).first()
-
-        return template.texte_darija if template else None
-
-    def _empty_result(self):
         return {
+            "reponse": "سمح ليا، ما فهمتش الطلب ديالك. واش ممكن تعاود؟",
+            "documents": [],
+            "etapes": [],
+            "checklist": [],
+            "etapes_detail": [],
             "demarche_id": None,
-            "demarche_nom": None,
             "contexte": None,
-            "confiance": 0.0,
-            "mots_identifies": {
-                "actions": [],
-                "objets": [],
-                "etats": []
-            }
+            "confiance": 0.0
         }

@@ -1,22 +1,64 @@
 import whisper
 import tempfile
 import os
+import re
+import logging
+from typing import Optional
 
-model = None
+logging.basicConfig(level=logging.INFO)
+
+MODEL_SIZE = "small"
+
+_model = None
 
 
 def load_model():
-    global model
+    """
+    Charge Whisper une seule fois.
+    """
 
-    if model is None:
-        print("🔄 Chargement modèle Whisper : small")
-        model = whisper.load_model("small")
-        print("✅ Modèle Whisper chargé")
+    global _model
 
-    return model
+    if _model is None:
+        logging.info(
+            f"🔄 Chargement modèle Whisper : {MODEL_SIZE}"
+        )
+
+        _model = whisper.load_model(MODEL_SIZE)
+
+        logging.info(
+            "✅ Modèle Whisper chargé"
+        )
+
+    return _model
 
 
-def transcribe_audio(audio_bytes, language=None):
+def normalize_text(text: str) -> str:
+    """
+    Nettoyage léger du texte.
+    """
+
+    if not text:
+        return ""
+
+    text = text.strip()
+
+    text = re.sub(
+        r"\s+",
+        " ",
+        text
+    )
+
+    return text
+
+
+def transcribe_audio(
+    audio_bytes: bytes,
+    language: Optional[str] = "ar"
+) -> str:
+    """
+    Transcription audio -> texte avec Whisper.
+    """
 
     model = load_model()
 
@@ -24,33 +66,85 @@ def transcribe_audio(audio_bytes, language=None):
 
     try:
 
-        # IMPORTANT : .m4a
+        if not audio_bytes:
+
+            logging.warning(
+                "⚠️ Audio vide reçu"
+            )
+
+            return ""
+
+        logging.info(
+            f"🎤 Audio reçu : {len(audio_bytes)} bytes"
+        )
+
         with tempfile.NamedTemporaryFile(
             delete=False,
             suffix=".m4a"
         ) as temp_audio:
 
             temp_audio.write(audio_bytes)
+
             temp_file = temp_audio.name
+
+        logging.info(
+            f"📁 Fichier temporaire : {temp_file}"
+        )
 
         result = model.transcribe(
             temp_file,
             language=language,
+            task="transcribe",
             fp16=False
         )
 
-        texte = result["text"].strip()
+        logging.info(
+            "========== WHISPER =========="
+        )
 
-        print("📝 Transcription:", texte)
+        logging.info(result)
 
-        return texte
+        logging.info(
+            "============================="
+        )
+
+        detected_language = result.get(
+            "language",
+            "unknown"
+        )
+
+        logging.info(
+            f"🌍 Langue détectée : {detected_language}"
+        )
+
+        text = normalize_text(
+            result.get(
+                "text",
+                ""
+            )
+        )
+
+        logging.info(
+            f"📝 Texte détecté : [{text}]"
+        )
+
+        return text
 
     except Exception as e:
 
-        print("❌ Erreur Whisper :", str(e))
+        logging.exception(
+            f"❌ Erreur Whisper : {str(e)}"
+        )
+
         return ""
 
     finally:
 
-        if temp_file and os.path.exists(temp_file):
-            os.remove(temp_file)
+        if (
+            temp_file
+            and os.path.exists(temp_file)
+        ):
+            try:
+                os.remove(temp_file)
+            except Exception:
+                pass
