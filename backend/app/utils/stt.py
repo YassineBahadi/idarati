@@ -1,88 +1,150 @@
 import whisper
 import tempfile
 import os
+import re
+import logging
 from typing import Optional
 
-# =========================
-# CONFIGURATION
-# =========================
+logging.basicConfig(level=logging.INFO)
 
 MODEL_SIZE = "small"
-DEFAULT_LANGUAGE = "ar"
 
 _model = None
 
 
-# =========================
-# LOAD MODEL
-# =========================
-def get_model():
+def load_model():
     """
-    Charge Whisper une seule fois en mémoire.
+    Charge Whisper une seule fois.
     """
 
     global _model
 
     if _model is None:
-        print(f"\n🔄 Chargement modèle Whisper : {MODEL_SIZE}")
+        logging.info(
+            f"🔄 Chargement modèle Whisper : {MODEL_SIZE}"
+        )
+
         _model = whisper.load_model(MODEL_SIZE)
-        print("✅ Modèle Whisper chargé\n")
+
+        logging.info(
+            "✅ Modèle Whisper chargé"
+        )
 
     return _model
 
 
-# =========================
-# TRANSCRIPTION
-# =========================
+def normalize_text(text: str) -> str:
+    """
+    Nettoyage léger du texte.
+    """
+
+    if not text:
+        return ""
+
+    text = text.strip()
+
+    text = re.sub(
+        r"\s+",
+        " ",
+        text
+    )
+
+    return text
+
+
 def transcribe_audio(
     audio_bytes: bytes,
-    language: Optional[str] = None
+    language: Optional[str] = "ar"
 ) -> str:
     """
-    Convertit un audio en texte.
+    Transcription audio -> texte avec Whisper.
     """
 
-    model = get_model()
+    model = load_model()
 
-    lang = language or DEFAULT_LANGUAGE
-
-    tmp_path = None
+    temp_file = None
 
     try:
-        # =========================
-        # TEMP AUDIO FILE
-        # =========================
-        with tempfile.NamedTemporaryFile(
-            suffix=".wav",
-            delete=False
-        ) as tmp_file:
 
-            tmp_file.write(audio_bytes)
-            tmp_path = tmp_file.name
+        if not audio_bytes:
 
-        # =========================
-        # WHISPER
-        # =========================
-        result = model.transcribe(
-            tmp_path,
-            language=lang,
-            task="transcribe",
-            fp16=False,
-            temperature=0,
-            verbose=False
+            logging.warning(
+                "⚠️ Audio vide reçu"
+            )
+
+            return ""
+
+        logging.info(
+            f"🎤 Audio reçu : {len(audio_bytes)} bytes"
         )
 
-        text = result.get("text", "").strip()
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=".m4a"
+        ) as temp_audio:
+
+            temp_audio.write(audio_bytes)
+
+            temp_file = temp_audio.name
+
+        logging.info(
+            f"📁 Fichier temporaire : {temp_file}"
+        )
+
+        result = model.transcribe(
+            temp_file,
+            language=language,
+            task="transcribe",
+            fp16=False
+        )
+
+        logging.info(
+            "========== WHISPER =========="
+        )
+
+        logging.info(result)
+
+        logging.info(
+            "============================="
+        )
+
+        detected_language = result.get(
+            "language",
+            "unknown"
+        )
+
+        logging.info(
+            f"🌍 Langue détectée : {detected_language}"
+        )
+
+        text = normalize_text(
+            result.get(
+                "text",
+                ""
+            )
+        )
+
+        logging.info(
+            f"📝 Texte détecté : [{text}]"
+        )
 
         return text
 
     except Exception as e:
-        print(f"\n❌ Erreur Whisper : {e}")
+
+        logging.exception(
+            f"❌ Erreur Whisper : {str(e)}"
+        )
+
         return ""
 
     finally:
-        # =========================
-        # CLEAN TEMP FILE
-        # =========================
-        if tmp_path and os.path.exists(tmp_path):
-            os.remove(tmp_path)
+
+        if (
+            temp_file
+            and os.path.exists(temp_file)
+        ):
+            try:
+                os.remove(temp_file)
+            except Exception:
+                pass

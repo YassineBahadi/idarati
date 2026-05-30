@@ -2,6 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, status,UploadFile, File
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
+from fastapi.responses import Response 
+from app.utils.tts import synthetise_parole
+
 
 from app.database import get_db
 from app.services.intention_service import IntentionService
@@ -9,7 +12,6 @@ from app.services.template_service import TemplateService
 from app.models.session_ia import SessionIA
 from app.models.user import User
 from app.utils.stt import transcribe_audio 
-
 
 router = APIRouter(prefix="/ia", tags=["IA"])
 
@@ -41,6 +43,17 @@ class IAResponse(BaseModel):
 
 
 # ===== ENDPOINTS =====
+
+
+@router.post("/test")
+async def test_intention(request: dict):
+    """Route de test pour debugger l'analyse d'intention"""
+    texte = request.get("texte", "")
+    from app.utils.darija_mapping import detect_intention
+    result = detect_intention(texte)
+    return result
+
+
 
 @router.post("/chat", response_model=IAResponse)
 async def chat(
@@ -106,107 +119,149 @@ async def chat(
     return reponse_defaut
 
 
+
 @router.post("/voice")
 async def voice(
     audio: UploadFile = File(...),
     user_id: Optional[int] = None,
+    return_audio: bool = True,
     db: Session = Depends(get_db)
 ):
     """
-    Endpoint pour envoyer un fichier AUDIO.
-    Le fichier est transcrit avec Whisper, puis traité comme /ia/chat.
-    
-    Exemple: POST /ia/voice avec fichier audio (formats: wav, mp3, m4a, etc.)
+    Upload audio -> Whisper -> IA -> TTS
     """
-    
-    # 1. Lire le fichier audio
+
+    # Lire audio
     audio_bytes = await audio.read()
-    
-    # 2. Vérifier que le fichier n'est pas vide
+
     if not audio_bytes:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=400,
             detail="Fichier audio vide"
         )
-    
-    # 3. Transcrire avec Whisper
+
+    # TRANSCRIPTION
     try:
-        texte_transcrit = transcribe_audio(audio_bytes, language=None)  # None = auto-détection
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erreur de transcription: {str(e)}"
+        texte_transcrit = transcribe_audio(
+            audio_bytes,
+            language=None
         )
-    
-    # 4. Vérifier que la transcription n'est pas vide
-    if not texte_transcrit:
-        # Réponse par défaut si Whisper n'a rien compris
-        template_service = TemplateService(db)
-        reponse_defaut = template_service.generer_reponse_simple("")
-        reponse_defaut["confiance"] = 0.0
-        reponse_defaut["transcription"] = ""
-        
-        if user_id:
-            session_ia = SessionIA(
-                citoyen_id=user_id,
-                question="[audio non reconnu]",
-                reponse=reponse_defaut['reponse']
-            )
-            db.add(session_ia)
-            db.commit()
-        
-        return reponse_defaut
-    
-    # 5. Appeler la même logique que /ia/chat
+
+        print("TRANSCRIPTION :", texte_transcrit)
+
+    except Exception as e:
+        print("❌ Whisper ERROR:", str(e))
+
+        return {
+            "reponse": "ما قدرناش نفهمو الصوت",
+            "documents": [],
+            "etapes": [],
+            "checklist": [],
+            "etapes_detail": [],
+            "demarche_id": None,
+            "contexte": None,
+            "confiance": 0.0,
+            "transcription": ""
+        }
+
+    # Si rien compris
+    if not texte_transcrit or texte_transcrit.strip() == "":
+        return {
+            "reponse": "ما قدرناش نفهمو السؤال. عاود جرب",
+            "documents": [],
+            "etapes": [],
+            "checklist": [],
+            "etapes_detail": [],
+            "demarche_id": None,
+            "contexte": None,
+            "confiance": 0.0,
+            "transcription": ""
+        }
+
+    # IA
     intention_service = IntentionService(db)
-    intention = intention_service.analyser_intention(texte_transcrit)
-    
+    intention = intention_service.analyser_intention(
+        texte_transcrit
+    )
+
     template_service = TemplateService(db)
-    
+
+    # Réponse intelligente
     if intention['demarche_id'] and intention['contexte']:
+
         template_brut = intention_service.obtenir_template(
             intention['demarche_id'],
             intention['contexte']
         )
-        
+
         if template_brut:
+
             reponse_complete = template_service.generer_reponse(
                 template_brut,
                 intention['demarche_id'],
                 intention['contexte']
             )
+
             reponse_complete['confiance'] = intention['confiance']
             reponse_complete['transcription'] = texte_transcrit
-            
-            # Logger
-            if user_id:
-                session_ia = SessionIA(
-                    citoyen_id=user_id,
-                    question=texte_transcrit,
-                    reponse=reponse_complete['reponse']
+
+            # TTS
+            if return_audio:
+
+                audio_mp3 = synthetise_parole(
+                    reponse_complete['reponse']
                 )
-                db.add(session_ia)
-                db.commit()
-            
+
+                if audio_mp3:
+
+                    return Response(
+                        content=audio_mp3,
+                        media_type="audio/mpeg"
+                    )
+
             return reponse_complete
-    
-    # 6. Intention non reconnue
-    reponse_defaut = template_service.generer_reponse_simple(texte_transcrit)
+
+    # FALLBACK
+    reponse_defaut = template_service.generer_reponse_simple(
+        texte_transcrit
+    )
+
     reponse_defaut['confiance'] = intention['confiance']
     reponse_defaut['transcription'] = texte_transcrit
-    
-    if user_id:
-        session_ia = SessionIA(
-            citoyen_id=user_id,
-            question=texte_transcrit,
-            reponse=reponse_defaut['reponse']
+
+    # TTS fallback
+    if return_audio:
+
+        audio_mp3 = synthetise_parole(
+            reponse_defaut['reponse']
         )
-        db.add(session_ia)
-        db.commit()
-    
+
+        if audio_mp3:
+
+            return Response(
+                content=audio_mp3,
+                media_type="audio/mpeg"
+            )
+
     return reponse_defaut
 
 
+
+@router.post("/synthesize")
+async def synthesize_text(request: dict):
+    texte = request.get("texte")
+
+    if not texte or not texte.strip():
+        raise HTTPException(status_code=400, detail="Texte requis")
+
+    from app.utils.tts import synthetise_parole
+
+    audio = synthetise_parole(texte)
+
+    if not audio:
+        raise HTTPException(status_code=500, detail="Erreur TTS")
+
+    return Response(content=audio, media_type="audio/mpeg")
 
 
 @router.get("/demarches")
