@@ -1,4 +1,4 @@
-const BASE_URL = 'http://localhost:8000';
+const BASE_URL = 'http://localhost:8015';
 
 let token = sessionStorage.getItem('idarati_token') || null;
 
