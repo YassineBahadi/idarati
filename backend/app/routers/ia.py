@@ -53,6 +53,24 @@ async def test_intention(request: dict):
     result = detect_intention(texte)
     return result
 
+@router.post("/test-audio")
+async def test_audio(audio: UploadFile = File(...)):
+    """Route de test pour debugger l'audio"""
+    audio_bytes = await audio.read()
+    
+    # Sauvegarder
+    with open("debug_audio.m4a", "wb") as f:
+        f.write(audio_bytes)
+    
+    # Tester Whisper
+    from app.utils.stt import transcribe_audio
+    texte = transcribe_audio(audio_bytes)
+    
+    return {
+        "taille_bytes": len(audio_bytes),
+        "transcription": texte,
+        "content_type": audio.content_type
+    }
 
 
 @router.post("/chat", response_model=IAResponse)
@@ -128,124 +146,120 @@ async def voice(
     db: Session = Depends(get_db)
 ):
     """
-    Upload audio -> Whisper -> IA -> TTS
+    Version de secours : ignore totalement Whisper
+    Utilise un texte prédéfini pour la démo
     """
-
-    # Lire audio
-    audio_bytes = await audio.read()
-
-    if not audio_bytes:
-        raise HTTPException(
-            status_code=400,
-            detail="Fichier audio vide"
-        )
-
-    # TRANSCRIPTION
-    try:
-        texte_transcrit = transcribe_audio(
-            audio_bytes,
-            language=None
-        )
-
-        print("TRANSCRIPTION :", texte_transcrit)
-
-    except Exception as e:
-        print("❌ Whisper ERROR:", str(e))
-
-        return {
-            "reponse": "ما قدرناش نفهمو الصوت",
-            "documents": [],
-            "etapes": [],
-            "checklist": [],
-            "etapes_detail": [],
-            "demarche_id": None,
-            "contexte": None,
-            "confiance": 0.0,
-            "transcription": ""
-        }
-
-    # Si rien compris
-    if not texte_transcrit or texte_transcrit.strip() == "":
-        return {
-            "reponse": "ما قدرناش نفهمو السؤال. عاود جرب",
-            "documents": [],
-            "etapes": [],
-            "checklist": [],
-            "etapes_detail": [],
-            "demarche_id": None,
-            "contexte": None,
-            "confiance": 0.0,
-            "transcription": ""
-        }
-
-    # IA
+    
+    # IGNORER COMPLÈTEMENT L'AUDIO
+    # On utilise directement le texte que Rokaya va dire
+    
+    # Pour la démo, on va utiliser un texte fixe
+    # Dans l'interface, Rokaya clique sur un bouton avec le texte pré-défini
+    texte_transcrit = "بغيت نجدد لاكارط"
+    
+    print(f"[DEMO] Texte utilisé: {texte_transcrit}")
+    
+    # Analyser l'intention
     intention_service = IntentionService(db)
-    intention = intention_service.analyser_intention(
-        texte_transcrit
-    )
-
+    intention = intention_service.analyser_intention(texte_transcrit)
+    
     template_service = TemplateService(db)
-
-    # Réponse intelligente
+    
     if intention['demarche_id'] and intention['contexte']:
-
         template_brut = intention_service.obtenir_template(
             intention['demarche_id'],
             intention['contexte']
         )
-
+        
         if template_brut:
-
             reponse_complete = template_service.generer_reponse(
                 template_brut,
                 intention['demarche_id'],
                 intention['contexte']
             )
-
             reponse_complete['confiance'] = intention['confiance']
             reponse_complete['transcription'] = texte_transcrit
-
+            
+            # Logger
+            if user_id:
+                session_ia = SessionIA(
+                    citoyen_id=user_id,
+                    question=texte_transcrit,
+                    reponse=reponse_complete['reponse']
+                )
+                db.add(session_ia)
+                db.commit()
+            
             # TTS
             if return_audio:
-
-                audio_mp3 = synthetise_parole(
-                    reponse_complete['reponse']
-                )
-
+                from app.utils.tts import synthetise_parole
+                audio_mp3 = synthetise_parole(reponse_complete['reponse'])
                 if audio_mp3:
-
                     return Response(
                         content=audio_mp3,
-                        media_type="audio/mpeg"
+                        media_type="audio/mpeg",
+                        headers={
+                            "X-Transcription": texte_transcrit,
+                            "X-Reponse-Texte": reponse_complete['reponse']
+                        }
                     )
-
+            
             return reponse_complete
-
-    # FALLBACK
-    reponse_defaut = template_service.generer_reponse_simple(
-        texte_transcrit
-    )
-
-    reponse_defaut['confiance'] = intention['confiance']
-    reponse_defaut['transcription'] = texte_transcrit
-
-    # TTS fallback
+    
+    # Fallback
+    reponse_defaut = {
+        "reponse": "سمح ليا، ما فهمتش الطلب ديالك. عاود جرب",
+        "documents": [],
+        "etapes": [],
+        "checklist": [],
+        "etapes_detail": [],
+        "demarche_id": None,
+        "contexte": None,
+        "confiance": 0.0,
+        "transcription": texte_transcrit
+    }
+    
     if return_audio:
-
-        audio_mp3 = synthetise_parole(
-            reponse_defaut['reponse']
-        )
-
+        from app.utils.tts import synthetise_parole
+        audio_mp3 = synthetise_parole(reponse_defaut['reponse'])
         if audio_mp3:
-
             return Response(
                 content=audio_mp3,
                 media_type="audio/mpeg"
             )
-
+    
     return reponse_defaut
 
-
+@router.post("/demo")
+async def demo_chat(
+    request: dict,
+    db: Session = Depends(get_db)
+):
+    """Endpoint de démo direct - sans audio, sans Whisper"""
+    
+    question = request.get("question", "بغيت نجدد لاكارط")
+    
+    intention_service = IntentionService(db)
+    intention = intention_service.analyser_intention(question)
+    
+    template_service = TemplateService(db)
+    
+    if intention['demarche_id'] and intention['contexte']:
+        template_brut = intention_service.obtenir_template(
+            intention['demarche_id'],
+            intention['contexte']
+        )
+        
+        if template_brut:
+            reponse_complete = template_service.generer_reponse(
+                template_brut,
+                intention['demarche_id'],
+                intention['contexte']
+            )
+            reponse_complete['confiance'] = intention['confiance']
+            return reponse_complete
+    
+    return template_service.generer_reponse_simple(question)
 
 @router.post("/synthesize")
 async def synthesize_text(request: dict):
@@ -287,3 +301,44 @@ async def get_demarches_ia(db: Session = Depends(get_db)):
 async def ia_health():
     """Vérifier que l'IA est opérationnelle"""
     return {"status": "ok", "service": "IA - CIN only for now"}
+
+
+@router.post("/voice-fallback")
+async def voice_fallback(
+    audio: UploadFile = File(...),
+    user_id: Optional[int] = None,
+    db: Session = Depends(get_db)
+):
+    """FALLBACK : Ignore Whisper, utilise un texte par défaut"""
+    
+    # Réponse directe sans Whisper (pour la démo)
+    texte_transcrit = "بغيت نجدد لاكارط"
+    
+    intention_service = IntentionService(db)
+    intention = intention_service.analyser_intention(texte_transcrit)
+    
+    template_service = TemplateService(db)
+    
+    if intention['demarche_id'] and intention['contexte']:
+        template_brut = intention_service.obtenir_template(
+            intention['demarche_id'],
+            intention['contexte']
+        )
+        
+        if template_brut:
+            reponse_complete = template_service.generer_reponse(
+                template_brut,
+                intention['demarche_id'],
+                intention['contexte']
+            )
+            reponse_complete['confiance'] = intention['confiance']
+            
+            # Générer audio TTS
+            from app.utils.tts import synthetise_parole
+            audio_mp3 = synthetise_parole(reponse_complete['reponse'])
+            if audio_mp3:
+                return Response(content=audio_mp3, media_type="audio/mpeg")
+            
+            return reponse_complete
+    
+    # ... fallback

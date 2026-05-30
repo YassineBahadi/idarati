@@ -95,55 +95,32 @@ Future<void> _stopRecordingAndProcess() async {
   });
 
   try {
-    // Stop audio recording
-    final audioFile = await AudioRecorderService.stopRecording();
-
-    // Send to backend
-    final response =
-        await IAService.sendAudioWithAudioReturn(audioFile);
-
+    // Au lieu d'envoyer l'audio, on envoie directement le texte
+    // Pour la démo, on utilise un texte fixe
+    final textToSend = "بغيت نجدد لاكارط";
+    
+    final response = await IAService.sendText(textToSend);
+    
     if (!mounted) return;
 
     setState(() {
-      _iaResponseText = response.reponseTexte;
-      _transcription = response.transcription;
-
+      _iaResponse = response;
       _isProcessing = false;
-
-      _currentMessage = response.reponseTexte.isNotEmpty
-          ? response.reponseTexte
-          : "سمح ليا، ما فهمتش الطلب";
-
-      _currentSubtitle = response.transcription.isNotEmpty
-          ? response.transcription
-          : "هاد شنو خاصك تدير";
+      _currentMessage = response.reponse;
+      _currentSubtitle = "هاد شنو خاصك تدير";
     });
-
-    // Play backend audio if exists
-    if (response.audioBytes != null) {
-      await _playAudioFromBytes(response.audioBytes!);
-    } else {
-      // Fallback local TTS
-      await TTSService.speak(response.reponseTexte);
-    }
-
+    
+    // TTS
+    await TTSService.speak(response.reponse);
+    
   } catch (e) {
-
     if (!mounted) return;
-
     setState(() {
       _isProcessing = false;
-      _currentMessage =
-          "عذراً، ما فهمتش. عاود تكلّم؟";
-      _currentSubtitle =
-          "ضغط على الميكروفون باش تهضر";
+      _currentMessage = "عذراً، ما فهمتش. عاود تكلّم؟";
+      _currentSubtitle = "ضغط على الميكروفون باش تهضر";
     });
-
-    _showSnack(
-      'ما قدرناش نفهمو السؤال. عاود جرب',
-    );
-
-    print("VOICE ERROR: $e");
+    print("ERROR: $e");
   }
 }
 

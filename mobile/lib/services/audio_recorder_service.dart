@@ -21,21 +21,20 @@ class AudioRecorderService {
     return status == PermissionStatus.granted;
   }
 
-  /// Start recording
-  static Future<String> startRecording() async {
-    await init();
-
-    final dir = await getTemporaryDirectory();
-    final filePath =
-        '${dir.path}/audio_${DateTime.now().millisecondsSinceEpoch}.aac';
-
-    await _recorder.startRecorder(
-      toFile: filePath,
-      codec: Codec.aacADTS,
-    );
-
-    return filePath;
-  }
+/// Start recording (format WAV pour meilleure compatibilité)
+static Future<String> startRecording() async {
+  await init();
+  
+  final dir = await getTemporaryDirectory();
+  final filePath = '${dir.path}/audio_${DateTime.now().millisecondsSinceEpoch}.wav';
+  
+  await _recorder.startRecorder(
+    toFile: filePath,
+    codec: Codec.pcm16WAV,  // ← CHANGÉ : WAV au lieu de AAC
+  );
+  
+  return filePath;
+}
 
   /// Stop recording
   static Future<File> stopRecording() async {
