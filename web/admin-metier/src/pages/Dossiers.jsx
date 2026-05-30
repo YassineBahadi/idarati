@@ -27,12 +27,13 @@ const typesCorrection = [
 ];
 
 const iconeDoc = (type) => {
-  if (type === 'photo')     return '🖼️';
-  if (type === 'identite')  return '🪪';
-  if (type === 'naissance') return '📋';
-  if (type === 'residence') return '🏠';
+  if (!type) return '📄';
+  const t = type.toLowerCase();
+  if (t === 'jpeg' || t === 'jpg' || t === 'png') return '🖼️';
   return '📄';
 };
+
+const BASE = 'http://localhost:8015';
 
 export default function Dossiers() {
   const [dossiers, setDossiers]         = useState([]);
@@ -117,7 +118,7 @@ export default function Dossiers() {
       ));
       setSelected((prev) => ({ ...prev, statut: newStatut }));
       setShowStatutModal(false);
-      showSuccess(`Statut mis à jour : ${newStatut}`);
+      showSuccess('Statut mis à jour !');
     } catch (err) {
       console.error('Erreur:', err);
     }
@@ -152,6 +153,53 @@ export default function Dossiers() {
     statutOptions.find((s) => s.value === statut) ||
     { label: statut, color: '#7a9e8a', bg: '#F4F7F5' };
 
+ const ModalApercu = () => {
+  if (!apercu) return null;
+  const isImage = apercu.type === 'JPEG' || apercu.type === 'PNG' || apercu.type === 'JPG';
+  const fichierUrl = BASE + '/admin-metier/documents/' + apercu.id + '/fichier';
+  return (
+    <Modal open={apercu !== null} onClose={() => setApercu(null)}
+      title={apercu.nom || 'Aperçu'} width="700px">
+      <div>
+        {apercu.url ? (
+          <div className="mb-4">
+            {isImage ? (
+              <img src={fichierUrl} alt={apercu.nom}
+                className="w-full object-contain max-h-96 rounded-xl" />
+            ) : (
+              <div className="mb-4">
+                <iframe
+  src={fichierUrl}
+  className="w-full rounded-xl"
+  style={{ height: '500px', border: 'none' }}
+  title={apercu.nom}
+/>
+                <div className="flex justify-center mt-3">
+                  <a href={fichierUrl} target="_blank" rel="noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium text-white"
+                    style={{ background: '#005C39' }}>
+                    📥 Télécharger
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="w-full h-48 rounded-xl flex flex-col items-center justify-center mb-4"
+            style={{ background: '#F4F7F5', border: '2px dashed #e0ede7' }}>
+            <div style={{ fontSize: '48px' }}>{iconeDoc(apercu.type)}</div>
+            <p className="text-sm font-medium mt-3" style={{ color: '#1a2e24' }}>{apercu.nom}</p>
+            <p className="text-xs mt-1" style={{ color: '#7a9e8a' }}>Aucun fichier uploadé</p>
+          </div>
+        )}
+        <div className="flex justify-center mt-4">
+          <Btn variant="secondary" onClick={() => setApercu(null)}>Fermer</Btn>
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
   if (loading) {
     return (
       <PageWrapper>
@@ -163,9 +211,6 @@ export default function Dossiers() {
     );
   }
 
-  // ==============================
-  // VUE LISTE
-  // ==============================
   if (vue === 'liste') {
     return (
       <PageWrapper>
@@ -200,11 +245,11 @@ export default function Dossiers() {
 
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
           {[
-            { label: 'Total',         value: dossiers.length,                                                    color: '#005C39' },
-            { label: 'En attente',    value: dossiers.filter((d) => d.statut === 'EN_ATTENTE').length,           color: '#92630a' },
+            { label: 'Total',         value: dossiers.length, color: '#005C39' },
+            { label: 'En attente',    value: dossiers.filter((d) => d.statut === 'EN_ATTENTE').length, color: '#92630a' },
             { label: 'Incomplets',    value: dossiers.filter((d) => d.statut === 'DOCUMENTS_EN_ATTENTE').length, color: '#7a5500' },
-            { label: 'En traitement', value: dossiers.filter((d) => d.statut === 'EN_COURS').length,             color: '#0d4c82' },
-            { label: 'Approuvés',     value: dossiers.filter((d) => d.statut === 'ACCEPTEE').length,             color: '#155724' },
+            { label: 'En traitement', value: dossiers.filter((d) => d.statut === 'EN_COURS').length, color: '#0d4c82' },
+            { label: 'Approuvés',     value: dossiers.filter((d) => d.statut === 'ACCEPTEE').length, color: '#155724' },
           ].map((s) => (
             <div key={s.label} className="card p-3 text-center">
               <p className="text-xl font-semibold" style={{ color: s.color }}>{s.value}</p>
@@ -276,9 +321,6 @@ export default function Dossiers() {
     );
   }
 
-  // ==============================
-  // VUE DÉTAIL
-  // ==============================
   return (
     <PageWrapper>
       {successMsg && (
@@ -343,7 +385,6 @@ export default function Dossiers() {
           <h3 className="font-semibold text-base mb-4" style={{ color: '#005C39' }}>
             Documents soumis ({detail?.documents?.length || 0})
           </h3>
-
           {detail?.documents?.length === 0 ? (
             <p className="text-sm text-center py-6" style={{ color: '#7a9e8a' }}>
               Aucun document soumis
@@ -354,7 +395,7 @@ export default function Dossiers() {
                 <div key={doc.id} className="rounded-xl p-4 transition-all"
                   style={{
                     background: doc.valide ? '#eaf6ef' : '#fef0f0',
-                    border: `1px solid ${doc.valide ? '#b3d4c4' : '#f7c1c1'}`,
+                    border: '1px solid ' + (doc.valide ? '#b3d4c4' : '#f7c1c1'),
                   }}>
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                     <div className="flex items-center gap-3">
@@ -364,7 +405,7 @@ export default function Dossiers() {
                       }
                       <div>
                         <p className="text-sm font-medium" style={{ color: '#1a2e24' }}>{doc.nom}</p>
-                        <p className="text-xs capitalize" style={{ color: '#7a9e8a' }}>{doc.type}</p>
+                        <p className="text-xs" style={{ color: '#7a9e8a' }}>{doc.type}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -390,7 +431,6 @@ export default function Dossiers() {
               ))}
             </div>
           )}
-
           {detail?.historique?.length > 0 && (
             <div className="mt-5 pt-5 border-t" style={{ borderColor: '#e0ede7' }}>
               <h4 className="text-xs font-semibold mb-3 uppercase" style={{ color: '#005C39' }}>
@@ -415,27 +455,8 @@ export default function Dossiers() {
         </div>
       )}
 
-      {/* Modal Aperçu */}
-      <Modal open={apercu !== null} onClose={() => setApercu(null)}
-        title={apercu?.nom || 'Aperçu'} width="500px">
-        {apercu && (
-          <div>
-            <div className="w-full h-48 rounded-xl flex flex-col items-center justify-center mb-4"
-              style={{ background: '#F4F7F5', border: '2px dashed #e0ede7' }}>
-              <span style={{ fontSize: '48px' }}>{iconeDoc(apercu.categorie)}</span>
-              <p className="text-sm font-medium mt-3" style={{ color: '#1a2e24' }}>{apercu.nom}</p>
-              <p className="text-xs mt-1" style={{ color: '#7a9e8a' }}>
-                Aperçu simulé
-              </p>
-            </div>
-            <div className="flex justify-center">
-              <Btn variant="secondary" onClick={() => setApercu(null)}>Fermer</Btn>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <ModalApercu />
 
-      {/* Modal Statut */}
       <Modal open={showStatutModal} onClose={() => setShowStatutModal(false)}
         title="Mettre à jour le statut" width="480px">
         <div className="space-y-4">
@@ -470,7 +491,6 @@ export default function Dossiers() {
         </div>
       </Modal>
 
-      {/* Modal Correction */}
       <Modal open={showCorrectionModal} onClose={() => setShowCorrectionModal(false)}
         title="Demande de correction" width="520px">
         <div className="space-y-4">
