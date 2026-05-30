@@ -20,6 +20,8 @@ class User(Base):
     email = Column(String(150), unique=True, nullable=False)
     adresse = Column(Text, nullable=True)
     ville = Column(String(100), nullable=True)
+    fcm_token = Column(Text, nullable=True)
+    push_platform = Column(String(30), nullable=True)
     mot_de_passe = Column(Text, nullable=False)                
     role = Column(Enum(UserRole), nullable=False)
     

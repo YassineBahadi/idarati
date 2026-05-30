@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../citoyen/api_client.dart';
 import '../citoyen/citoyen_models.dart';
+import '../location/gps_location.dart';
 import '../theme/app_theme.dart';
 import 'guided_flow_args.dart';
 import 'visual_tracking_screen.dart';
@@ -21,6 +22,9 @@ class _SimpleMapScreenState extends State<SimpleMapScreen> {
   bool _loading = true;
   CentreAdministratif? _center;
   CreneauRdv? _slot;
+  List<CentreAdministratif> _centers = [];
+  String _city = 'Casablanca';
+  GpsPosition? _gpsPosition;
 
   @override
   void didChangeDependencies() {
@@ -36,6 +40,9 @@ class _SimpleMapScreenState extends State<SimpleMapScreen> {
     try {
       final centers = await _api.getCentres(
         typeDemarche: args.demarche.categorie,
+        ville: _gpsPosition == null ? _city : null,
+        lat: _gpsPosition?.lat,
+        lng: _gpsPosition?.lng,
       );
       final center = centers.isNotEmpty ? centers.first : null;
       CreneauRdv? slot;
@@ -51,6 +58,7 @@ class _SimpleMapScreenState extends State<SimpleMapScreen> {
       if (!mounted) return;
       setState(() {
         _center = center;
+        _centers = centers;
         _slot = slot;
         _loading = false;
       });
@@ -58,6 +66,35 @@ class _SimpleMapScreenState extends State<SimpleMapScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
     }
+  }
+
+  Future<void> _locateMe() async {
+    setState(() => _loading = true);
+    try {
+      final position = await GpsLocation.current();
+      if (!mounted) return;
+      if (position == null) {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('GPS ما خدمش، اختار المدينة')),
+        );
+        return;
+      }
+      _gpsPosition = position;
+      await _load();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('سمح للتطبيق يعرف البلاصة ديالك')),
+      );
+    }
+  }
+
+  Future<void> _chooseCity(String city) async {
+    _city = city;
+    _gpsPosition = null;
+    await _load();
   }
 
   Future<void> _reserve() async {

@@ -25,16 +25,27 @@ class CitoyenApiClient {
     return data.map((item) => Demarche.fromJson(item)).toList();
   }
 
-  Future<List<CentreAdministratif>> getCentres({String? typeDemarche}) async {
+  Future<List<CentreAdministratif>> getCentres({
+    String? typeDemarche,
+    String? ville,
+    double? lat,
+    double? lng,
+  }) async {
     final uri = Uri.parse('$baseUrl/centers/nearby').replace(
       queryParameters: {
-        'ville': 'Casablanca',
-        if (typeDemarche != null) 'type_demarche': typeDemarche,
-        'nearby': 'true',
+        if (ville != null && ville.isNotEmpty) 'city': ville,
+        if (typeDemarche != null) 'procedure_type': typeDemarche,
+        if (lat != null) 'lat': '$lat',
+        if (lng != null) 'lng': '$lng',
       },
     );
     final data = await _getList(uri);
     return data.map((item) => CentreAdministratif.fromJson(item)).toList();
+  }
+
+  Future<CentreAdministratif> getCentre(int centerId) async {
+    final data = await _getObject(Uri.parse('$baseUrl/centers/$centerId'));
+    return CentreAdministratif.fromJson(data);
   }
 
   Future<List<CreneauRdv>> getCreneaux(int centreId, DateTime day) async {
@@ -263,6 +274,31 @@ class CitoyenApiClient {
 
   Future<void> marquerNotificationLue(int notificationId) async {
     await _put(Uri.parse('$baseUrl/notifications/$notificationId/read'), {});
+  }
+
+  Future<void> marquerToutesNotificationsLues() async {
+    await _put(Uri.parse('$baseUrl/notifications/read-all'), {});
+  }
+
+  Future<NotificationCitoyen> creerNotificationTest({
+    String titre = 'Notification de test',
+    String message = 'Votre systeme de notifications IDARATI fonctionne.',
+  }) async {
+    final data = await _post(Uri.parse('$baseUrl/notifications/test'), {
+      'titre': titre,
+      'message': message,
+    });
+    return NotificationCitoyen.fromJson(data);
+  }
+
+  Future<void> enregistrerDeviceToken({
+    required String token,
+    String platform = 'android',
+  }) async {
+    await _post(Uri.parse('$baseUrl/notifications/device-token'), {
+      'token': token,
+      'platform': platform,
+    });
   }
 
   Future<void> mettreAJourChecklist(

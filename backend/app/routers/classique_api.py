@@ -1,4 +1,5 @@
 from datetime import date, datetime, time
+from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 from typing import Optional
 from uuid import uuid4
@@ -21,6 +22,12 @@ from app.models.request_document import RequestDocument
 from app.models.request_status_history import RequestStatusHistory
 from app.models.user import User
 from app.routers.auth import get_current_user
+from app.services.notification_service import (
+    create_appointment_reminders,
+    create_notification,
+    deliver_due_reminders,
+    notification_to_dict,
+)
 
 
 def get_db():
@@ -65,6 +72,16 @@ class AdminStatusUpdate(BaseModel):
     commentaire: Optional[str] = None
 
 
+class DeviceTokenPayload(BaseModel):
+    token: str
+    platform: str = "android"
+
+
+class TestNotificationPayload(BaseModel):
+    titre: str = "Notification de test"
+    message: str = "Votre systeme de notifications IDARATI fonctionne."
+
+
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
@@ -104,10 +121,27 @@ def notify_user(
     type_: str = "INFO",
     sms: bool = False,
     email: bool = False,
+    push: bool = True,
+    title: str | None = None,
+    request_id: int | None = None,
+    appointment_id: int | None = None,
 ) -> None:
-    print(
-        f"[notification:{type_}] user={user_id} sms_sent={sms} "
-        f"email_sent={email} message={message}"
+    channels = ["in_app"]
+    if push:
+        channels.append("push")
+    if sms:
+        channels.append("sms")
+    if email:
+        channels.append("email")
+    create_notification(
+        db,
+        user_id,
+        title or "IDARATI",
+        message,
+        type_,
+        channels,
+        request_id=request_id,
+        appointment_id=appointment_id,
     )
 
 
@@ -268,7 +302,17 @@ def _require_admin(current_user: User = Depends(get_current_user)) -> User:
             sms_sent=sms,
             email_sent=email,
         )
-    )
+    )    
+
+
+def _notification_type_for_status(status: StatutDemande) -> str:
+    if status == StatutDemande.PRETE:
+        return "document_ready"
+    if status == StatutDemande.REFUSEE:
+        return "request_rejected"
+    if status in {StatutDemande.ACCEPTEE, StatutDemande.TERMINEE}:
+        return "request_validated"
+    return "status_update"
 
 
 def procedure_to_dict(procedure: Demarche, db) -> dict:
@@ -305,16 +349,44 @@ def procedure_to_dict(procedure: Demarche, db) -> dict:
     }
 
 
-def center_to_dict(center: AdministrativeCenter) -> dict:
+def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    radius_km = 6371.0088
+    dlat = radians(lat2 - lat1)
+    dlng = radians(lng2 - lng1)
+    a = (
+        sin(dlat / 2) ** 2
+        + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlng / 2) ** 2
+    )
+    return 2 * radius_km * asin(sqrt(a))
+
+
+def center_to_dict(center: AdministrativeCenter, distance_km: float | None = None) -> dict:
+    procedures = []
+    if center.demarches_supportees:
+        procedures = [
+            item.strip()
+            for item in center.demarches_supportees.replace(";", ",").split(",")
+            if item.strip()
+        ]
     return {
         "id": center.id,
         "nom": center.nom,
+        "name": center.nom,
         "ville": center.ville,
+        "city": center.ville,
         "type_demarche": center.type_demarche,
+        "type": center.type_demarche,
         "adresse": center.adresse,
+        "address": center.adresse,
         "latitude": center.latitude,
         "longitude": center.longitude,
-        "distance_km": center.distance_km or 0,
+        "distance_km": round(distance_km if distance_km is not None else (center.distance_km or 0), 2),
+        "horaires": center.horaires or "Lundi - Vendredi, 09:00 - 16:00",
+        "opening_hours": center.horaires or "Lundi - Vendredi, 09:00 - 16:00",
+        "demarches_supportees": procedures,
+        "supported_procedures": procedures,
+        "telephone": center.telephone,
+        "phone": center.telephone,
     }
 
 
@@ -557,8 +629,10 @@ def create_request(
             if completion["complete"]
             else f"Votre demande {request.numero_dossier} a ete creee. Ajoutez les documents manquants."
         ),
-        "DEMANDE",
+        "general",
         email=True,
+        title="Demande creee",
+        request_id=request.id,
     )
     db.commit()
     db.refresh(request)
@@ -647,8 +721,10 @@ def request_submit(
         db,
         current_user.id,
         f"Votre demande {request.numero_dossier} a ete soumise a l'administration.",
-        "DEMANDE",
+        "status_update",
         email=True,
+        title="Demande soumise",
+        request_id=request.id,
     )
     db.commit()
     db.refresh(request)
@@ -683,9 +759,11 @@ def request_status(
         db,
         current_user.id,
         f"Votre demande {request.numero_dossier} est maintenant: {statut}",
-        "STATUT",
+        "status_update",
         sms=statut == "DOCUMENT_DISPONIBLE",
         email=True,
+        title="Statut mis a jour",
+        request_id=request.id,
     )
     db.commit()
     db.refresh(request)
@@ -1031,20 +1109,27 @@ def appointment_create(
         localisation=center.adresse,
     )
     db.add(appointment)
+    db.flush()
     notify_user(
         db,
         current_user.id,
         "Rendez-vous confirme. Confirmation SMS/email simulee.",
-        "RDV",
+        "appointment_confirmed",
         sms=True,
         email=True,
+        title="Rendez-vous confirme",
+        request_id=request.id,
+        appointment_id=appointment.id,
     )
     notify_user(
         db,
         current_user.id,
         "Rappel: preparez vos documents avant le rendez-vous.",
-        "RAPPEL",
+        "appointment_reminder",
         sms=True,
+        title="Rappel de rendez-vous",
+        request_id=request.id,
+        appointment_id=appointment.id,
     )
     db.commit()
     db.refresh(appointment)
@@ -1091,9 +1176,12 @@ def appointment_update(appointment_id: int, payload: AppointmentCreate, current_
         db,
         current_user.id,
         "Rendez-vous modifie. Confirmation SMS/email simulee.",
-        "RDV",
+        "appointment_confirmed",
         sms=True,
         email=True,
+        title="Rendez-vous modifie",
+        request_id=appointment.demande_id,
+        appointment_id=appointment.id,
     )
     db.commit()
     db.refresh(appointment)
@@ -1110,32 +1198,77 @@ def appointment_cancel(appointment_id: int, current_user: User = Depends(get_cur
         db,
         current_user.id,
         "Rendez-vous annule. Confirmation SMS/email simulee.",
-        "RDV",
+        "general",
         sms=True,
         email=True,
+        title="Rendez-vous annule",
+        request_id=appointment.demande_id,
+        appointment_id=appointment.id,
     )
     db.commit()
     return {"id": appointment.id, "statut": appointment.statut.value}
 
 
 @centers_router.get("")
-def centers(ville: Optional[str] = None, type_demarche: Optional[str] = None, db=Depends(get_db)):
+def centers(
+    ville: Optional[str] = None,
+    city: Optional[str] = None,
+    type_demarche: Optional[str] = None,
+    procedure_type: Optional[str] = None,
+    db=Depends(get_db),
+):
+    effective_city = city or ville
+    effective_type = procedure_type or type_demarche
     query = db.query(AdministrativeCenter)
-    if ville:
-        query = query.filter(AdministrativeCenter.ville.ilike(ville))
-    if type_demarche:
-        query = query.filter(AdministrativeCenter.type_demarche.ilike(type_demarche))
-    return [center_to_dict(item) for item in query.order_by(AdministrativeCenter.distance_km).all()]
+    if effective_city:
+        query = query.filter(AdministrativeCenter.ville.ilike(effective_city))
+    if effective_type:
+        query = query.filter(AdministrativeCenter.type_demarche.ilike(effective_type))
+    return [
+        center_to_dict(item)
+        for item in query.order_by(AdministrativeCenter.ville, AdministrativeCenter.nom).all()
+    ]
 
 
 @centers_router.get("/nearby")
-def nearby_centers(ville: Optional[str] = None, type_demarche: Optional[str] = None, db=Depends(get_db)):
-    return centers(ville=ville, type_demarche=type_demarche, db=db)
+def nearby_centers(
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    ville: Optional[str] = None,
+    city: Optional[str] = None,
+    type_demarche: Optional[str] = None,
+    procedure_type: Optional[str] = None,
+    db=Depends(get_db),
+):
+    effective_city = city or ville
+    effective_type = procedure_type or type_demarche
+    query = db.query(AdministrativeCenter)
+    if effective_city:
+        query = query.filter(AdministrativeCenter.ville.ilike(effective_city))
+    if effective_type:
+        query = query.filter(AdministrativeCenter.type_demarche.ilike(effective_type))
+    rows = query.all()
+    enriched = []
+    for item in rows:
+        distance = None
+        if lat is not None and lng is not None and item.latitude is not None and item.longitude is not None:
+            distance = _haversine_km(lat, lng, item.latitude, item.longitude)
+        enriched.append((item, distance if distance is not None else item.distance_km or 999999))
+    enriched.sort(key=lambda pair: pair[1])
+    return [center_to_dict(item, distance) for item, distance in enriched]
 
 
 @centers_router.get("/by-city")
-def centers_by_city(ville: str, db=Depends(get_db)):
-    return centers(ville=ville, db=db)
+def centers_by_city(city: Optional[str] = None, ville: Optional[str] = None, db=Depends(get_db)):
+    return centers(city=city or ville, db=db)
+
+
+@centers_router.get("/{center_id}")
+def center_detail(center_id: int, db=Depends(get_db)):
+    center = db.query(AdministrativeCenter).filter(AdministrativeCenter.id == center_id).first()
+    if center is None:
+        raise HTTPException(status_code=404, detail="Centre introuvable")
+    return center_to_dict(center)
 
 
 @documents_router.post("")
@@ -1350,9 +1483,11 @@ def admin_request_status(
         db,
         request.citoyen_id,
         f"Le statut de votre demande {request.numero_dossier} est maintenant: {new_status.value}",
-        "STATUT",
+        _notification_type_for_status(new_status),
         sms=new_status in {StatutDemande.PRETE, StatutDemande.TERMINEE},
         email=True,
+        title="Statut de demande",
+        request_id=request.id,
     )
     db.commit()
     db.refresh(request)
@@ -1361,18 +1496,67 @@ def admin_request_status(
 
 @notifications_router.get("")
 def notifications(current_user: User = Depends(get_current_user), db=Depends(get_db)):
-    rows = db.query(Notification).filter(Notification.user_id == current_user.id).order_by(Notification.date_envoi.desc()).all()
-    return [
-        {
-            "id": item.id,
-            "message": item.message,
-            "type": item.type,
-            "lu": item.lu,
-            "sms_sent": item.sms_sent,
-            "email_sent": item.email_sent,
-        }
-        for item in rows
-    ]
+    rows = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id)
+        .order_by(Notification.date_envoi.desc())
+        .all()
+    )
+    return [notification_to_dict(item) for item in rows]
+
+
+@notifications_router.put("/read-all")
+def notifications_read_all(current_user: User = Depends(get_current_user), db=Depends(get_db)):
+    rows = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id, Notification.lu.is_(False))
+        .all()
+    )
+    for item in rows:
+        item.lu = True
+    db.commit()
+    return {"updated": len(rows)}
+
+
+@notifications_router.post("/test")
+def notification_test(
+    payload: TestNotificationPayload,
+    current_user: User = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    notification = create_notification(
+        db,
+        current_user.id,
+        payload.titre,
+        payload.message,
+        "general",
+        ["in_app", "push", "sms", "email"],
+    )
+    db.commit()
+    db.refresh(notification)
+    return notification_to_dict(notification)
+
+
+@notifications_router.post("/device-token")
+def notification_device_token(
+    payload: DeviceTokenPayload,
+    current_user: User = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    current_user.fcm_token = payload.token.strip()
+    current_user.push_platform = payload.platform.strip().lower()
+    db.commit()
+    return {"registered": True, "platform": current_user.push_platform}
+
+
+@notifications_router.post("/reminders/run")
+def notification_run_reminders(
+    current_user: User = Depends(_require_admin),
+    db=Depends(get_db),
+):
+    created = create_appointment_reminders(db)
+    delivered = deliver_due_reminders(db)
+    return {"created": len(created), "delivered": len(delivered)}
 
 
 @notifications_router.put("/{notification_id}/read")
@@ -1382,4 +1566,5 @@ def notification_read(notification_id: int, current_user: User = Depends(get_cur
         raise HTTPException(status_code=404, detail="Notification introuvable")
     notification.lu = True
     db.commit()
-    return {"id": notification.id, "lu": notification.lu}
+    db.refresh(notification)
+    return notification_to_dict(notification)

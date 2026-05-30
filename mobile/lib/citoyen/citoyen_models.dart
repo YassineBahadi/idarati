@@ -71,6 +71,9 @@ class CentreAdministratif {
   final double distanceKm;
   final double? latitude;
   final double? longitude;
+  final String horaires;
+  final List<String> demarchesSupportees;
+  final String? telephone;
 
   const CentreAdministratif({
     required this.id,
@@ -81,6 +84,9 @@ class CentreAdministratif {
     required this.distanceKm,
     this.latitude,
     this.longitude,
+    this.horaires = '',
+    this.demarchesSupportees = const [],
+    this.telephone,
   });
 
   factory CentreAdministratif.fromJson(Map<String, dynamic> json) {
@@ -93,6 +99,11 @@ class CentreAdministratif {
       distanceKm: (json['distance_km'] as num? ?? 0).toDouble(),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
+      horaires: (json['horaires'] ?? json['opening_hours']) as String? ?? '',
+      demarchesSupportees: List<String>.from(
+        json['demarches_supportees'] ?? json['supported_procedures'] ?? [],
+      ),
+      telephone: (json['telephone'] ?? json['phone']) as String?,
     );
   }
 }
@@ -274,29 +285,43 @@ class SuggestionCitoyen {
 
 class NotificationCitoyen {
   final int id;
+  final String title;
   final String message;
   final String type;
+  final String channel;
   final bool lu;
   final bool smsSent;
   final bool emailSent;
+  final bool pushSent;
+  final String? dateCreation;
 
   const NotificationCitoyen({
     required this.id,
+    required this.title,
     required this.message,
     required this.type,
+    required this.channel,
     required this.lu,
     this.smsSent = false,
     this.emailSent = false,
+    this.pushSent = false,
+    this.dateCreation,
   });
 
   factory NotificationCitoyen.fromJson(Map<String, dynamic> json) {
     return NotificationCitoyen(
       id: json['id'] as int,
+      title:
+          (json['titre'] ?? json['title'] ?? json['type'] ?? 'Notification')
+              as String,
       message: json['message'] as String,
       type: json['type'] as String? ?? 'INFO',
-      lu: json['lu'] as bool? ?? false,
+      channel: (json['canal'] ?? json['channel'] ?? 'in_app') as String,
+      lu: (json['lu'] ?? json['is_read']) as bool? ?? false,
       smsSent: json['sms_sent'] as bool? ?? false,
       emailSent: json['email_sent'] as bool? ?? false,
+      pushSent: json['push_sent'] as bool? ?? false,
+      dateCreation: (json['date_creation'] ?? json['created_at']) as String?,
     );
   }
 }

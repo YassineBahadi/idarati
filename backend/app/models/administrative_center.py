@@ -14,3 +14,6 @@ class AdministrativeCenter(Base):
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     distance_km = Column(Float, nullable=True)
+    horaires = Column(Text, nullable=True)
+    demarches_supportees = Column(Text, nullable=True)
+    telephone = Column(String(50), nullable=True)

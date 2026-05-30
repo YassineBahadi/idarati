@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 
 import '../auth/auth_api_client.dart';
 import '../auth/auth_session.dart';
+import '../location/gps_location.dart';
 import '../screens/home_screen.dart';
 import '../theme/app_theme.dart';
 import 'api_client.dart';
@@ -32,6 +33,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
   int? _editingAppointmentId;
   int? _editingDemandeId;
   String _agencyQuery = '';
+  String _selectedCity = 'Casablanca';
+  GpsPosition? _gpsPosition;
+  bool _locating = false;
 
   List<Demarche> _demarches = [];
   List<CentreAdministratif> _centres = [];
@@ -65,7 +69,12 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       final selected = demarches.any((item) => item.id == _selectedDemarche?.id)
           ? _selectedDemarche
           : (demarches.isNotEmpty ? demarches.first : null);
-      final centres = await _api.getCentres(typeDemarche: selected?.categorie);
+      final centres = await _api.getCentres(
+        typeDemarche: selected?.categorie,
+        ville: _gpsPosition == null ? _selectedCity : null,
+        lat: _gpsPosition?.lat,
+        lng: _gpsPosition?.lng,
+      );
       final rendezVous = await _api.getRendezVous();
       final selectedCentre =
           centres.any((item) => item.id == _selectedCentre?.id)
@@ -214,6 +223,37 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
     } catch (_) {
       _showSnack('Impossible de charger les creneaux');
     }
+  }
+
+  Future<void> _useGpsForCenters() async {
+    setState(() => _locating = true);
+    try {
+      final position = await GpsLocation.current();
+      if (!mounted) return;
+      if (position == null) {
+        _showSnack('Position GPS indisponible. Choisissez une ville.');
+        setState(() => _locating = false);
+        return;
+      }
+      setState(() {
+        _gpsPosition = position;
+        _locating = false;
+      });
+      await _load();
+      _showSnack('Centres tries par distance GPS');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _locating = false);
+      _showSnack('Autorisez la localisation ou choisissez une ville.');
+    }
+  }
+
+  Future<void> _useCityForCenters(String city) async {
+    setState(() {
+      _selectedCity = city;
+      _gpsPosition = null;
+    });
+    await _load();
   }
 
   Future<void> _pickDate() async {
@@ -1180,6 +1220,37 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
           style: _titleStyle,
         ),
         const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _locating ? null : _useGpsForCenters,
+                icon: _locating
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location),
+                label: const Text('Utiliser ma position'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            DropdownButton<String>(
+              value: _selectedCity,
+              items: const [
+                DropdownMenuItem(value: 'Casablanca', child: Text('Casablanca')),
+                DropdownMenuItem(value: 'Rabat', child: Text('Rabat')),
+                DropdownMenuItem(value: 'Marrakech', child: Text('Marrakech')),
+                DropdownMenuItem(value: 'Fes', child: Text('Fes')),
+              ],
+              onChanged: (value) {
+                if (value != null) _useCityForCenters(value);
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         TextField(
           onChanged: (value) => setState(() => _agencyQuery = value),
           decoration: InputDecoration(
@@ -1204,7 +1275,8 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
               },
               title: Text(item.nom, style: _bodyStyle),
               subtitle: Text(
-                '${item.adresse} - ${item.distanceKm.toStringAsFixed(1)} km',
+                '${item.adresse} - ${item.distanceKm.toStringAsFixed(1)} km'
+                '${item.horaires.isEmpty ? '' : ' - ${item.horaires}'}',
                 style: _subtitleStyle,
               ),
               tileColor: Colors.white,
@@ -1712,8 +1784,9 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
       subtitle: Text(
         [
           notification.type,
-          if (notification.smsSent) 'SMS simule',
-          if (notification.emailSent) 'Email simule',
+          if (notification.pushSent) 'Push',
+          if (notification.smsSent) 'SMS',
+          if (notification.emailSent) 'Email',
         ].join(' - '),
       ),
       trailing: notification.lu
@@ -1727,11 +1800,15 @@ class _CitoyenClassiqueScreenState extends State<CitoyenClassiqueScreen> {
                       item.id == notification.id
                           ? NotificationCitoyen(
                               id: item.id,
+                              title: item.title,
                               message: item.message,
                               type: item.type,
+                              channel: item.channel,
                               lu: true,
                               smsSent: item.smsSent,
                               emailSent: item.emailSent,
+                              pushSent: item.pushSent,
+                              dateCreation: item.dateCreation,
                             )
                           : item,
                   ];
