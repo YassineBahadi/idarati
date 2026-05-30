@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../auth/auth_api_client.dart';
 import '../auth/auth_session.dart';
 import '../citoyen/api_client.dart';
 import '../citoyen/citoyen_models.dart';
@@ -22,6 +23,7 @@ class _AnalphabeteHomeScreenState extends State<AnalphabeteHomeScreen> {
   List<Demarche> _demarches = [];
   List<NotificationCitoyen> _notifications = [];
   List<DemandeCitoyen> _demandes = [];
+  List<SuggestionCitoyen> _suggestions = [];
 
   @override
   void initState() {
@@ -36,12 +38,14 @@ class _AnalphabeteHomeScreenState extends State<AnalphabeteHomeScreen> {
         _api.getDemarches(),
         _api.getNotifications(),
         _api.getDemandes(),
+        _api.getSuggestions(),
       ]);
       if (!mounted) return;
       setState(() {
         _demarches = results[0] as List<Demarche>;
         _notifications = results[1] as List<NotificationCitoyen>;
         _demandes = results[2] as List<DemandeCitoyen>;
+        _suggestions = results[3] as List<SuggestionCitoyen>;
         _loading = false;
       });
     } catch (_) {
@@ -62,7 +66,7 @@ class _AnalphabeteHomeScreenState extends State<AnalphabeteHomeScreen> {
   Future<void> _chooseOption(_GuidedService service) async {
     final demarche = _findDemarche(service.query);
     if (demarche == null) {
-      _showSnack('هاد الخدمة ماكينةش دابا');
+      _showSnack(' هاد خدمة ماكيناش دابا');
       return;
     }
     final option = await showModalBottomSheet<String>(
@@ -158,6 +162,24 @@ class _AnalphabeteHomeScreenState extends State<AnalphabeteHomeScreen> {
     );
   }
 
+  void _openSuggestion(SuggestionCitoyen suggestion) {
+    final demarcheId = suggestion.demarcheId;
+    if (demarcheId == null) {
+      _showSnack(suggestion.reason.isEmpty ? suggestion.title : suggestion.reason);
+      return;
+    }
+    final matches = _demarches.where((item) => item.id == demarcheId);
+    if (matches.isEmpty) {
+      _showSnack(suggestion.title);
+      return;
+    }
+    Navigator.pushNamed(
+      context,
+      VoiceGuidanceScreen.routeName,
+      arguments: GuidedFlowArgs(demarche: matches.first),
+    );
+  }
+
   void _showSnack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -168,18 +190,283 @@ class _AnalphabeteHomeScreenState extends State<AnalphabeteHomeScreen> {
     );
   }
 
+  Future<void> _showGuidedProfileEditor() async {
+    Map<String, dynamic> user = AuthSession.user ?? {};
+    try {
+      user = await AuthApiClient().me();
+      AuthSession.user = user;
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) {
+        _showSnack(
+          ApiErrorMessages.from(
+            error,
+            fallback: 'البروفيل ما متوفرش دابا',
+          ),
+        );
+      }
+    }
+
+    final nomController = TextEditingController(text: '${user['nom'] ?? ''}');
+    final prenomController = TextEditingController(
+      text: '${user['prenom'] ?? ''}',
+    );
+    final telephoneController = TextEditingController(
+      text: '${user['telephone'] ?? ''}',
+    );
+    final emailController = TextEditingController(
+      text: '${user['email'] ?? ''}',
+    );
+    final cinController = TextEditingController(text: '${user['cin'] ?? ''}');
+    final villeController = TextEditingController(
+      text: '${user['ville'] ?? ''}',
+    );
+    final adresseController = TextEditingController(
+      text: '${user['adresse'] ?? ''}',
+    );
+    var saving = false;
+    String? formError;
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Future<void> save() async {
+            final nom = nomController.text.trim();
+            final prenom = prenomController.text.trim();
+            final telephone = telephoneController.text.trim();
+            final email = emailController.text.trim();
+            final cin = cinController.text.trim().toUpperCase();
+            final ville = villeController.text.trim();
+            final adresse = adresseController.text.trim();
+
+            if (nom.isEmpty ||
+                prenom.isEmpty ||
+                telephone.isEmpty ||
+                email.isEmpty ||
+                cin.isEmpty) {
+              setSheetState(() {
+                formError = 'عمر الخانات الضرورية.';
+              });
+              return;
+            }
+            if (!email.contains('@')) {
+              setSheetState(() => formError = 'الإيميل ما صحيحش.');
+              return;
+            }
+
+            setSheetState(() {
+              saving = true;
+              formError = null;
+            });
+            try {
+              final response = await AuthApiClient().updateMe({
+                'nom': nom,
+                'prenom': prenom,
+                'telephone': telephone,
+                'email': email,
+                'cin': cin,
+                'ville': ville,
+                'adresse': adresse,
+              });
+              if (response['access_token'] is String) {
+                AuthSession.saveAuth(response);
+              } else if (response['user'] is Map<String, dynamic>) {
+                AuthSession.user = response['user'] as Map<String, dynamic>;
+              }
+              if (!context.mounted) return;
+              Navigator.of(context).pop(true);
+            } catch (error) {
+              if (!mounted || !context.mounted) return;
+              setSheetState(() {
+                saving = false;
+                formError = ApiErrorMessages.from(
+                  error,
+                  fallback: 'ما قدرناش نبدلو المعلومات',
+                );
+              });
+            }
+          }
+
+          return DraggableScrollableSheet(
+            initialChildSize: 0.9,
+            minChildSize: 0.55,
+            maxChildSize: 0.96,
+            builder: (context, scrollController) => Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              child: ListView(
+                controller: scrollController,
+                padding: EdgeInsets.only(
+                  left: 20,
+                  right: 20,
+                  top: 16,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+                ),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 60,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[300],
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: AppColors.highlight.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Icon(
+                          Icons.person,
+                          color: AppColors.highlight,
+                          size: 32,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Text(
+                          'بدل المعلومات',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1A2E35),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  _GuidedProfileField(
+                    icon: Icons.badge_outlined,
+                    label: 'النسب',
+                    controller: nomController,
+                  ),
+                  _GuidedProfileField(
+                    icon: Icons.person_outline,
+                    label: 'السمية',
+                    controller: prenomController,
+                  ),
+                  _GuidedProfileField(
+                    icon: Icons.phone_outlined,
+                    label: 'التيليفون',
+                    controller: telephoneController,
+                    keyboardType: TextInputType.phone,
+                  ),
+                  _GuidedProfileField(
+                    icon: Icons.email_outlined,
+                    label: 'الإيميل',
+                    controller: emailController,
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                  _GuidedProfileField(
+                    icon: Icons.credit_card,
+                    label: 'البطاقة',
+                    controller: cinController,
+                  ),
+                  _GuidedProfileField(
+                    icon: Icons.location_city_outlined,
+                    label: 'المدينة',
+                    controller: villeController,
+                  ),
+                  _GuidedProfileField(
+                    icon: Icons.home_outlined,
+                    label: 'العنوان',
+                    controller: adresseController,
+                    maxLines: 2,
+                  ),
+                  if (formError != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      formError!,
+                      style: const TextStyle(
+                        color: Colors.red,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 58,
+                    child: ElevatedButton.icon(
+                      onPressed: saving ? null : save,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.highlight,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      icon: saving
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.save, size: 26),
+                      label: const Text(
+                        'حفظ',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (saved == true && mounted) {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {});
+        _showSnack('تبدل البروفيل ديالك');
+      });
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    nomController.dispose();
+    prenomController.dispose();
+    telephoneController.dispose();
+    emailController.dispose();
+    cinController.dispose();
+    villeController.dispose();
+    adresseController.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final services = [
       _GuidedService(
-        'ال carte الوطنية',
+        'البطاقة الوطنية',
         'cin',
         Icons.credit_card,
         const Color(0xFF1A7F64),
         'assets/images/cin_icon.png',
       ),
       _GuidedService(
-        'الرويسة',
+        'البيرمي ديال السياقة',
         'permis',
         Icons.directions_car,
         const Color(0xFFE29C28),
@@ -360,6 +647,23 @@ class _AnalphabeteHomeScreenState extends State<AnalphabeteHomeScreen> {
 
                     const SizedBox(height: 24),
 
+                    if (_suggestions.isNotEmpty) ...[
+                      _GuidedSuggestions(
+                        suggestions: _suggestions,
+                        onTap: _openSuggestion,
+                        onRefresh: () async {
+                          try {
+                            final refreshed = await _api.refreshSuggestions();
+                            if (!mounted) return;
+                            setState(() => _suggestions = refreshed);
+                          } catch (_) {
+                            _showSnack('الاقتراحات ما متوفراش دابا');
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+
                     // Grille des services avec images
                     GridView.count(
                       crossAxisCount: 2,
@@ -394,7 +698,10 @@ class _AnalphabeteHomeScreenState extends State<AnalphabeteHomeScreen> {
                     const SizedBox(height: 20),
 
                     // Carte profil
-                    _ProfileCard(user: user),
+                    _ProfileCard(
+                      user: user,
+                      onEdit: _showGuidedProfileEditor,
+                    ),
 
                     const SizedBox(height: 20),
 
@@ -1074,8 +1381,9 @@ class _BigAction extends StatelessWidget {
 }
 
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.user});
+  const _ProfileCard({required this.user, required this.onEdit});
   final Map<String, dynamic> user;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -1155,7 +1463,233 @@ class _ProfileCard extends StatelessWidget {
           ),
           IconButton(
             icon: Icon(Icons.edit_outlined, color: Colors.grey[400], size: 20),
-            onPressed: () {},
+            onPressed: onEdit,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuidedSuggestions extends StatelessWidget {
+  const _GuidedSuggestions({
+    required this.suggestions,
+    required this.onTap,
+    required this.onRefresh,
+  });
+
+  final List<SuggestionCitoyen> suggestions;
+  final ValueChanged<SuggestionCitoyen> onTap;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.highlight.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                Icons.auto_awesome,
+                color: AppColors.highlight,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'اقتراحات',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1A2E35),
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh, color: AppColors.highlight),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 180,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: suggestions.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final suggestion = suggestions[index];
+              return _GuidedSuggestionCard(
+                suggestion: suggestion,
+                onTap: () => onTap(suggestion),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GuidedSuggestionCard extends StatelessWidget {
+  const _GuidedSuggestionCard({
+    required this.suggestion,
+    required this.onTap,
+  });
+
+  final SuggestionCitoyen suggestion;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 210,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFFE5EFEA)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                color: AppColors.highlight.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Icon(
+                _guidedSuggestionIcon(suggestion.icon),
+                color: AppColors.highlight,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              suggestion.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF1A2E35),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              suggestion.reason,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                color: Color(0xFF6B7E82),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+IconData _guidedSuggestionIcon(String icon) {
+  switch (icon) {
+    case 'calendar':
+      return Icons.calendar_month;
+    case 'id_card':
+      return Icons.credit_card;
+    case 'passport':
+      return Icons.travel_explore;
+    case 'car':
+      return Icons.directions_car;
+    case 'location':
+      return Icons.location_on;
+    case 'tracking':
+      return Icons.track_changes;
+    default:
+      return Icons.auto_awesome;
+  }
+}
+
+class _GuidedProfileField extends StatelessWidget {
+  const _GuidedProfileField({
+    required this.icon,
+    required this.label,
+    required this.controller,
+    this.keyboardType,
+    this.maxLines = 1,
+  });
+
+  final IconData icon;
+  final String label;
+  final TextEditingController controller;
+  final TextInputType? keyboardType;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5FBF7),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5EFEA)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: AppColors.highlight.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: AppColors.highlight, size: 26),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              keyboardType: keyboardType,
+              maxLines: maxLines,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF1A2E35),
+              ),
+              decoration: InputDecoration(
+                labelText: label,
+                labelStyle: const TextStyle(
+                  fontSize: 15,
+                  color: Color(0xFF6B7E82),
+                  fontWeight: FontWeight.w600,
+                ),
+                border: InputBorder.none,
+              ),
+            ),
           ),
         ],
       ),

@@ -1,9 +1,13 @@
 from logging.config import fileConfig
 
+from dotenv import load_dotenv
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 
 from alembic import context
+import sys
+import locale
+locale.setlocale(locale.LC_ALL, 'en_US.UTF-8')
 
 from app.database import Base
 from app.models import *
@@ -11,11 +15,23 @@ from app.models import *
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
+# AJOUTE CES LIGNES ICI
+from sqlalchemy.engine.url import make_url
+url = make_url(config.get_main_option("sqlalchemy.url"))
+load_dotenv()
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
+
+config.set_main_option(
+    "sqlalchemy.url",
+    __import__("os").getenv(
+        "DATABASE_URL",
+        config.get_main_option("sqlalchemy.url"),
+    ),
+)
 
 # add your model's MetaData object here
 # for 'autogenerate' support
@@ -60,6 +76,10 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    # AJOUTE LES 2 LIGNES ICI
+    import os
+    os.environ['PGCLIENTENCODING'] = 'utf8'
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
