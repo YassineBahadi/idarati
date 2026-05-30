@@ -1,7 +1,10 @@
 from datetime import date
 from typing import Optional
+from pathlib import Path
+import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -18,6 +21,8 @@ from app.models.user import User, UserRole
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/admin-metier", tags=["Admin Métier"])
+
+UPLOAD_DIR = Path("uploads/documents")
 
 
 def get_db():
@@ -342,7 +347,7 @@ def get_dossiers(
     query = db.query(Demande).join(
         User, Demande.citoyen_id == User.id
     ).filter(
-        User.role == UserRole.CITOYEN  # ← seulement les citoyens
+        User.role == UserRole.CITOYEN
     )
 
     if statut:
@@ -433,7 +438,7 @@ def get_dossier_detail(
 
 
 # ============================================================
-# BFE06 — DOCUMENTS
+# BFE06 — DOCUMENTS + UPLOAD
 # ============================================================
 
 @router.put("/dossiers/{dossier_id}/documents/{document_id}/valider")
@@ -472,6 +477,51 @@ def rejeter_document(
     document.valide = False
     db.commit()
     return {"message": f"Document '{document.nom}' rejeté"}
+
+
+@router.post("/dossiers/{dossier_id}/documents/{document_id}/upload")
+async def upload_document(
+    dossier_id: int,
+    document_id: int,
+    file: UploadFile = File(...),
+    admin: User = Depends(require_admin_metier),
+    db: Session = Depends(get_db),
+):
+    document = db.query(Document).filter(
+        Document.id == document_id,
+        Document.demande_id == dossier_id,
+    ).first()
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document introuvable")
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    suffix = Path(file.filename).suffix
+    filename = f"{uuid.uuid4().hex}{suffix}"
+    filepath = UPLOAD_DIR / filename
+
+    content = await file.read()
+    filepath.write_bytes(content)
+
+    document.url = str(filepath)
+    db.commit()
+
+    return {"message": "Fichier uploadé", "url": str(filepath)}
+
+
+@router.get("/documents/{document_id}/fichier")
+def get_document_fichier(
+    document_id: int,
+    db: Session = Depends(get_db),
+):
+    document = db.query(Document).filter(Document.id == document_id).first()
+    if document is None or not document.url:
+        raise HTTPException(status_code=404, detail="Fichier introuvable")
+
+    path = Path(document.url)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Fichier introuvable")
+
+    return FileResponse(path, filename=document.nom)
 
 
 # ============================================================
