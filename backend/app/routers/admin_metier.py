@@ -339,7 +339,11 @@ def get_dossiers(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Demande)
+    query = db.query(Demande).join(
+        User, Demande.citoyen_id == User.id
+    ).filter(
+        User.role == UserRole.CITOYEN  # ← seulement les citoyens
+    )
 
     if statut:
         try:

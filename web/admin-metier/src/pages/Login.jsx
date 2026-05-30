@@ -19,11 +19,16 @@ export default function Login({ onLogin }) {
   try {
     const data = await login(form.email, form.password);
     if (data.access_token) {
-      setToken(data.access_token);
-      onLogin(data.user);
-    } else {
-      setError(data.detail || 'Email ou mot de passe incorrect.');
-    }
+  const role = data.user?.role;
+  if (role !== 'ADMIN_METIER' && role !== 'ADMIN_GLOBAL') {
+    setError('Accès refusé. Cette interface est réservée aux agents administratifs.');
+    return;
+  }
+  setToken(data.access_token);
+  onLogin(data.user);
+} else {
+  setError(data.detail || 'Email ou mot de passe incorrect.');
+}
   } catch (err) {
     setError('Erreur de connexion au serveur.');
   }
