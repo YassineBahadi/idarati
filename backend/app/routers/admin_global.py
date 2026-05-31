@@ -324,7 +324,14 @@ def get_dashboard_stats(
     
     total_users = db.query(User).count()
     total_citoyens = db.query(User).filter(User.role == "CITOYEN").count()
-    total_agents = total_users - total_citoyens
+    
+    # ✅ CORRECTION : Filtrer uniquement les agents métier
+    # Les agents métier sont ceux avec le rôle ADMIN_METIER (pas ADMIN_GLOBAL)
+    total_agents = db.query(User).filter(User.role == "ADMIN_METIER").count()
+    
+    # Ajouter le nombre d'administrateurs globaux (optionnel)
+    total_admins = db.query(User).filter(User.role == "ADMIN_GLOBAL").count()
+    
     total_demandes = db.query(Demande).count()
     total_services = db.query(Service).count()
     
@@ -341,6 +348,7 @@ def get_dashboard_stats(
         "total_users": total_users,
         "total_citoyens": total_citoyens,
         "total_agents": total_agents,
+        "total_admins": total_admins,
         "total_demandes": total_demandes,
         "demandes_par_statut": demandes_par_statut,
         "total_services": total_services,

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { X, User, Mail, Phone, Shield, AlertCircle, Calendar, Building2, Info } from 'lucide-react'
+import { X, User, Mail, Phone, Shield, AlertCircle, Calendar, Building2, Info, Users as UsersIcon } from 'lucide-react'
 import { adminAPI } from '../../utils/api'
 
 const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
@@ -11,7 +11,7 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
     email: '',
     adresse: '',
     ville: '',
-    role: 'AGENT_CIN',
+    role: 'ADMIN_METIER',
     service_id: '',
     mot_de_passe: '',
     date_naissance: ''
@@ -50,7 +50,7 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
         email: user.email || '',
         adresse: user.adresse || '',
         ville: user.ville || '',
-        role: user.role || (userType === 'agent' ? 'AGENT_CIN' : 'CITOYEN'),
+        role: user.role || 'ADMIN_METIER',
         service_id: user.service_id || '',
         mot_de_passe: '',
         date_naissance: user.date_naissance?.split('T')[0] || ''
@@ -67,7 +67,8 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
     if (!formData.email.trim()) newErrors.email = 'Email requis'
     if (!formData.email.includes('@')) newErrors.email = 'Email invalide'
     
-    const isAgentRole = ['AGENT_CIN', 'AGENT_PASSEPORT', 'AGENT_ETAT_CIVIL', 'ADMIN_METIER'].includes(formData.role)
+    // Vérifier la sélection du service pour les agents
+    const isAgentRole = formData.role === 'ADMIN_METIER'
     if (isAgentRole && !formData.service_id) {
       newErrors.service_id = 'Veuillez sélectionner un service pour cet agent'
     }
@@ -104,8 +105,8 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
         date_naissance: formData.date_naissance || null
       }
       
-      const isAgentRole = ['AGENT_CIN', 'AGENT_PASSEPORT', 'AGENT_ETAT_CIVIL', 'ADMIN_METIER'].includes(formData.role)
-      if (isAgentRole && formData.service_id) {
+      // Ajouter service_id uniquement pour les agents
+      if (formData.role === 'ADMIN_METIER' && formData.service_id) {
         submitData.service_id = parseInt(formData.service_id)
       }
       
@@ -124,13 +125,13 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
     }
   }
 
+  // Rôles valides selon le modèle User
   const roles = [
-    { value: 'AGENT_CIN', label: 'Agent CIN', requiresService: true, category: 'agent' },
-    { value: 'AGENT_PASSEPORT', label: 'Agent Passeport', requiresService: true, category: 'agent' },
-    { value: 'AGENT_ETAT_CIVIL', label: 'Agent État civil', requiresService: true, category: 'agent' },
+    { value: 'ADMIN_METIER', label: 'Agent Métier', requiresService: true, category: 'agent' },
     { value: 'ADMIN_GLOBAL', label: 'Administrateur Global', requiresService: false, category: 'admin' },
   ]
 
+  // Pour la modification d'un citoyen, on ne peut pas changer le rôle
   const availableRoles = isCitizenEdit 
     ? [{ value: 'CITOYEN', label: 'Citoyen', requiresService: false, category: 'citoyen' }]
     : roles
@@ -138,23 +139,8 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
   const selectedRole = availableRoles.find(r => r.value === formData.role)
   const requiresService = selectedRole?.requiresService || false
 
-  const getFilteredServices = () => {
-    if (formData.role === 'AGENT_CIN') {
-      const filtered = services.filter(s => s.nom?.toLowerCase().includes('cin'))
-      return filtered.length > 0 ? filtered : services
-    }
-    if (formData.role === 'AGENT_PASSEPORT') {
-      const filtered = services.filter(s => s.nom?.toLowerCase().includes('passeport') || s.nom?.toLowerCase().includes('passport'))
-      return filtered.length > 0 ? filtered : services
-    }
-    if (formData.role === 'AGENT_ETAT_CIVIL') {
-      const filtered = services.filter(s => s.nom?.toLowerCase().includes('état') || s.nom?.toLowerCase().includes('etat') || s.nom?.toLowerCase().includes('civil'))
-      return filtered.length > 0 ? filtered : services
-    }
-    return services
-  }
-
-  const filteredServices = getFilteredServices()
+  // Afficher tous les services (pas de filtrage par type d'agent)
+  const allServices = services
 
   const getModalTitle = () => {
     if (isCitizenEdit) return 'Modifier un citoyen'
@@ -174,7 +160,7 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
         <div className="flex justify-between items-center p-6 border-b border-gray-200 sticky top-0 bg-white">
           <div className="flex items-center space-x-3">
             <div className="p-2 bg-primary bg-opacity-10 rounded-lg">
-              {isCitizenEdit ? <Users size={24} className="text-primary" /> : <User size={24} className="text-primary" />}
+              {isCitizenEdit ? <UsersIcon size={24} className="text-primary" /> : <User size={24} className="text-primary" />}
             </div>
             <div>
               <h2 className="text-2xl font-bold text-primary">{getModalTitle()}</h2>
@@ -313,6 +299,7 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
             </div>
           </div>
           
+          {/* Sélection du service pour les agents */}
           {requiresService && (
             <div>
               <label className="label-field">
@@ -335,23 +322,33 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
                     onChange={(e) => setFormData({...formData, service_id: e.target.value})}
                   >
                     <option value="">-- Sélectionner un service --</option>
-                    {filteredServices.map(service => (
+                    {allServices.map(service => (
                       <option key={service.id} value={service.id}>
                         {service.nom} {service.ville ? `(${service.ville})` : ''}
                       </option>
                     ))}
                   </select>
                   {errors.service_id && <p className="text-red-500 text-xs mt-1">{errors.service_id}</p>}
-                  {filteredServices.length === 0 && !servicesLoading && (
-                    <p className="text-xs text-secondary mt-1">
-                      ⚠️ Aucun service disponible. Veuillez d'abord créer un service dans l'onglet "Services".
-                    </p>
+                  {allServices.length === 0 && !servicesLoading && (
+                    <div className="mt-2 p-2 bg-yellow-50 rounded-lg">
+                      <p className="text-xs text-secondary">
+                        ⚠️ Aucun service disponible. 
+                        <button 
+                          type="button"
+                          onClick={() => window.location.href = '/services'}
+                          className="ml-1 text-primary underline"
+                        >
+                          Cliquez ici pour créer un service
+                        </button>
+                      </p>
+                    </div>
                   )}
                 </>
               )}
             </div>
           )}
           
+          {/* Mot de passe - uniquement pour création d'un nouvel agent */}
           {isNewAgent && (
             <div>
               <label className="label-field">Mot de passe <span className="text-red-500">*</span></label>
@@ -367,6 +364,7 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
             </div>
           )}
           
+          {/* Message d'information pour la modification d'un citoyen */}
           {isCitizenEdit && (
             <div className="bg-blue-50 p-3 rounded-lg flex items-start space-x-2">
               <Info size={18} className="text-blue-500 mt-0.5" />
@@ -376,6 +374,7 @@ const UserModal = ({ user, userType = 'agent', onClose, onSave }) => {
             </div>
           )}
           
+          {/* Message d'information pour la création d'agent */}
           {isNewAgent && (
             <div className="bg-secondary/10 p-3 rounded-lg flex items-start space-x-2">
               <AlertCircle size={18} className="text-secondary mt-0.5" />

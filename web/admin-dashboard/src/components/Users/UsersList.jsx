@@ -9,11 +9,11 @@ const UsersList = ({ users, loading, onEdit, onDelete, onUpdateRole }) => {
   const getRoleLabel = (role) => {
     const roles = {
       'CITOYEN': 'Citoyen',
+      'ADMIN_METIER': 'Agent Métier',
       'AGENT_CIN': 'Agent CIN',
       'AGENT_PASSEPORT': 'Agent Passeport',
       'AGENT_ETAT_CIVIL': 'Agent État civil',
-      'ADMIN_GLOBAL': 'Admin Global',
-      'ADMIN_METIER': 'Admin Métier'
+      'ADMIN_GLOBAL': 'Admin Global'
     }
     return roles[role] || role
   }
@@ -21,11 +21,11 @@ const UsersList = ({ users, loading, onEdit, onDelete, onUpdateRole }) => {
   const getRoleColor = (role) => {
     const colors = {
       'CITOYEN': 'bg-blue-100 text-blue-700',
+      'ADMIN_METIER': 'bg-green-100 text-green-700',
       'AGENT_CIN': 'bg-green-100 text-green-700',
       'AGENT_PASSEPORT': 'bg-purple-100 text-purple-700',
       'AGENT_ETAT_CIVIL': 'bg-orange-100 text-orange-700',
-      'ADMIN_GLOBAL': 'bg-red-100 text-red-700',
-      'ADMIN_METIER': 'bg-pink-100 text-pink-700'
+      'ADMIN_GLOBAL': 'bg-red-100 text-red-700'
     }
     return colors[role] || 'bg-gray-100 text-gray-700'
   }
@@ -45,6 +45,7 @@ const UsersList = ({ users, loading, onEdit, onDelete, onUpdateRole }) => {
   const roleOptions = [
     { value: 'all', label: 'Tous les rôles' },
     { value: 'CITOYEN', label: 'Citoyens' },
+    { value: 'ADMIN_METIER', label: 'Agents Métier' },
     { value: 'AGENT_CIN', label: 'Agents CIN' },
     { value: 'AGENT_PASSEPORT', label: 'Agents Passeport' },
     { value: 'AGENT_ETAT_CIVIL', label: 'Agents État civil' },
@@ -168,6 +169,7 @@ const UsersList = ({ users, loading, onEdit, onDelete, onUpdateRole }) => {
                     className={`px-2 py-1 rounded-full text-xs font-medium border-0 focus:ring-2 focus:ring-primary cursor-pointer ${getRoleColor(user.role)}`}
                   >
                     <option value="CITOYEN">Citoyen</option>
+                    <option value="ADMIN_METIER">Agent Métier</option>
                     <option value="AGENT_CIN">Agent CIN</option>
                     <option value="AGENT_PASSEPORT">Agent Passeport</option>
                     <option value="AGENT_ETAT_CIVIL">Agent État civil</option>
