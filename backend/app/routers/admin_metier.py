@@ -90,7 +90,11 @@ def get_rendez_vous(
     admin: User = Depends(require_admin_metier),
     db: Session = Depends(get_db),
 ):
-    query = db.query(RendezVous)
+    query = db.query(RendezVous).join(
+        User, RendezVous.citoyen_id == User.id
+    ).filter(
+        User.role == UserRole.CITOYEN
+    )
 
     if date_rdv:
         query = query.filter(RendezVous.date == date_rdv)
@@ -180,6 +184,8 @@ def get_absences(
 ):
     rdvs = (
         db.query(RendezVous)
+        .join(User, RendezVous.citoyen_id == User.id)
+        .filter(User.role == UserRole.CITOYEN)
         .filter(RendezVous.statut == StatutRDV.ANNULE)
         .order_by(RendezVous.date.desc())
         .all()
@@ -521,7 +527,16 @@ def get_document_fichier(
     if not path.exists():
         raise HTTPException(status_code=404, detail="Fichier introuvable")
 
-    return FileResponse(path, filename=document.nom)
+    if document.type in ["JPEG", "JPG", "PNG"]:
+        media_type = "image/jpeg"
+    else:
+        media_type = "application/pdf"
+
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={"Content-Disposition": "inline"},
+    )
 
 
 # ============================================================
