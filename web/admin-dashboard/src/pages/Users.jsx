@@ -64,8 +64,9 @@ const Users = () => {
     setShowUserModal(true)
   }
 
+  // ✅ Filtrage correct des rôles
   const citoyens = users.filter(u => u.role === 'CITOYEN')
-  const agents = users.filter(u => u.role !== 'CITOYEN' && u.role !== 'ADMIN_GLOBAL')
+  const agents = users.filter(u => u.role === 'ADMIN_METIER' || u.role === 'AGENT_CIN' || u.role === 'AGENT_PASSEPORT' || u.role === 'AGENT_ETAT_CIVIL')
   const admins = users.filter(u => u.role === 'ADMIN_GLOBAL')
 
   return (
