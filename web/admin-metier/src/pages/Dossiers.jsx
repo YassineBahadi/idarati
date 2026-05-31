@@ -153,52 +153,90 @@ export default function Dossiers() {
     statutOptions.find((s) => s.value === statut) ||
     { label: statut, color: '#7a9e8a', bg: '#F4F7F5' };
 
- const ModalApercu = () => {
-  if (!apercu) return null;
-  const isImage = apercu.type === 'JPEG' || apercu.type === 'PNG' || apercu.type === 'JPG';
-  const fichierUrl = BASE + '/admin-metier/documents/' + apercu.id + '/fichier';
-  return (
-    <Modal open={apercu !== null} onClose={() => setApercu(null)}
-      title={apercu.nom || 'Aperçu'} width="700px">
-      <div>
-        {apercu.url ? (
-          <div className="mb-4">
-            {isImage ? (
-              <img src={fichierUrl} alt={apercu.nom}
-                className="w-full object-contain max-h-96 rounded-xl" />
-            ) : (
-              <div className="mb-4">
+  // ✅ Composant Modal d'aperçu corrigé
+  const ModalApercu = () => {
+    if (!apercu) return null;
+    
+    const isImage = apercu.type === 'JPEG' || apercu.type === 'PNG' || apercu.type === 'JPG' || 
+                    apercu.type === 'jpg' || apercu.type === 'png' || apercu.type === 'jpeg';
+    const isPDF = apercu.type === 'PDF' || apercu.type === 'pdf';
+    
+    // ✅ Construction correcte de l'URL
+    let fichierUrl = null;
+    if (apercu.url) {
+      if (apercu.url.startsWith('http')) {
+        fichierUrl = apercu.url;
+      } else if (apercu.url.startsWith('/documents/')) {
+        fichierUrl = `http://localhost:8015${apercu.url}`;
+      } else if (apercu.url.startsWith('documents/')) {
+        fichierUrl = `http://localhost:8015/${apercu.url}`;
+      } else if (apercu.url.startsWith('/uploads/')) {
+        fichierUrl = `http://localhost:8015${apercu.url}`;
+      } else {
+        fichierUrl = `http://localhost:8015/documents/${apercu.url.split('/').pop()}`;
+      }
+    }
+    
+    return (
+      <Modal open={apercu !== null} onClose={() => setApercu(null)} 
+        title={apercu.nom || 'Aperçu'} width="700px">
+        <div>
+          {fichierUrl ? (
+            <div className="mb-4">
+              {isImage ? (
+                <img 
+                  src={fichierUrl} 
+                  alt={apercu.nom}
+                  className="w-full object-contain max-h-96 rounded-xl"
+                  onError={(e) => {
+                    console.error('Erreur chargement image:', fichierUrl);
+                    e.target.style.display = 'none';
+                    e.target.parentElement.innerHTML = '<div class="text-center py-10"><p style="color: #8b1a1a">⚠️ Fichier non trouvé</p><p class="text-xs mt-2" style="color: #7a9e8a">Chemin: ' + fichierUrl + '</p></div>';
+                  }}
+                />
+              ) : isPDF ? (
                 <iframe
-  src={fichierUrl}
-  className="w-full rounded-xl"
-  style={{ height: '500px', border: 'none' }}
-  title={apercu.nom}
-/>
-                <div className="flex justify-center mt-3">
-                  <a href={fichierUrl} target="_blank" rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium text-white"
-                    style={{ background: '#005C39' }}>
-                    📥 Télécharger
-                  </a>
+                  src={fichierUrl}
+                  className="w-full rounded-xl"
+                  style={{ height: '500px', border: 'none' }}
+                  title={apercu.nom}
+                />
+              ) : (
+                <div className="text-center py-10">
+                  <div style={{ fontSize: '48px' }}>{iconeDoc(apercu.type)}</div>
+                  <p className="text-sm mt-2" style={{ color: '#1a2e24' }}>{apercu.nom}</p>
+                  <p className="text-xs mt-1" style={{ color: '#7a9e8a' }}>Type: {apercu.type || 'Inconnu'}</p>
+                  <p className="text-xs mt-1" style={{ color: '#b3d4c4' }}>Cliquez sur Télécharger pour voir le fichier</p>
                 </div>
+              )}
+              <div className="flex justify-center mt-3 gap-3">
+                <a 
+                  href={fichierUrl} 
+                  target="_blank" 
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium text-white"
+                  style={{ background: '#005C39' }}
+                >
+                  📥 Télécharger
+                </a>
               </div>
-            )}
+            </div>
+          ) : (
+            <div className="w-full h-48 rounded-xl flex flex-col items-center justify-center mb-4"
+              style={{ background: '#F4F7F5', border: '2px dashed #e0ede7' }}>
+              <div style={{ fontSize: '48px' }}>{iconeDoc(apercu.type)}</div>
+              <p className="text-sm font-medium mt-3" style={{ color: '#1a2e24' }}>{apercu.nom}</p>
+              <p className="text-xs mt-1" style={{ color: '#7a9e8a' }}>Aucun fichier uploadé</p>
+              <p className="text-xs mt-1" style={{ color: '#b3d4c4' }}>URL: {apercu.url || 'Non définie'}</p>
+            </div>
+          )}
+          <div className="flex justify-center mt-4">
+            <Btn variant="secondary" onClick={() => setApercu(null)}>Fermer</Btn>
           </div>
-        ) : (
-          <div className="w-full h-48 rounded-xl flex flex-col items-center justify-center mb-4"
-            style={{ background: '#F4F7F5', border: '2px dashed #e0ede7' }}>
-            <div style={{ fontSize: '48px' }}>{iconeDoc(apercu.type)}</div>
-            <p className="text-sm font-medium mt-3" style={{ color: '#1a2e24' }}>{apercu.nom}</p>
-            <p className="text-xs mt-1" style={{ color: '#7a9e8a' }}>Aucun fichier uploadé</p>
-          </div>
-        )}
-        <div className="flex justify-center mt-4">
-          <Btn variant="secondary" onClick={() => setApercu(null)}>Fermer</Btn>
         </div>
-      </div>
-    </Modal>
-  );
-};
+      </Modal>
+    );
+  };
 
   if (loading) {
     return (

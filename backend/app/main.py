@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+import os
 from app.routers.auth import router as auth_router
 from app.routers.auth import users_router
 from app.routers.classique_api import appointments_router
@@ -29,12 +31,24 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"],
-    allow_credentials=True,
+    allow_origins=["*"],  # Accepte toutes les origines
+    allow_credentials=False,  # Doit être False quand allow_origins=["*"]
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
     expose_headers=["*"],
 )
+
+# Création des dossiers pour les fichiers statiques
+UPLOAD_DIR = "uploads"
+DOCUMENTS_DIR = "documents"
+
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+os.makedirs(os.path.join(UPLOAD_DIR, "documents"), exist_ok=True)
+os.makedirs(DOCUMENTS_DIR, exist_ok=True)
+
+# Monter les dossiers statiques
+app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
+app.mount("/documents", StaticFiles(directory=DOCUMENTS_DIR), name="documents")  # ← AJOUT IMPORTANT
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(procedures_router)
